@@ -40,6 +40,7 @@ class GrowattService:
         self.client_modbus = None
         self.client_mqtt = None
         self.mqtt_props = None
+        self.request_delay = 0.0
         self.inverters: List[Dict[str, Any]] = []
         # threading lock for Modbus access
         self.modbus_lock = threading.Lock()
@@ -69,18 +70,48 @@ class GrowattService:
         self.log.info(f"Configuration loaded from {self.config_path}")
 
     def _setup_modbus(self):
-        """Initializes the RS485 Modbus connection."""
-        port = self.settings.get('serial', 'port', fallback='/dev/ttyUSB0')
-        baud = self.settings.getint('serial', 'baudrate', fallback=9600)
-        self.log.info(f"Connecting to Modbus RTU on {port} ({baud} baud)...")
-        self.client_modbus = ModbusSerialClient(
-            port=port,
-            baudrate=baud,
-            stopbits=1,
-            parity='N',
-            bytesize=8,
-            timeout=3
+        """Initializes the Modbus connection (RS485 Serial or Modbus TCP)."""
+        modbus_type = self.settings.get('serial', 'type', fallback='serial').lower()
+        default_delay = 0.5 if modbus_type == 'tcp' else 0.0
+        self.request_delay = self.settings.getfloat(
+            'serial', 'request_delay', fallback=default_delay
         )
+
+        if modbus_type == 'tcp':
+            from pymodbus.client import ModbusTcpClient
+            try:
+                from pymodbus import FramerType
+                rtu_framer = FramerType.RTU
+                socket_framer = FramerType.SOCKET
+            except ImportError:
+                from pymodbus.transaction import ModbusRtuFramer, ModbusSocketFramer
+                rtu_framer = ModbusRtuFramer
+                socket_framer = ModbusSocketFramer
+
+            host = self.settings.get('serial', 'host', fallback='192.168.1.100')
+            tcp_port = self.settings.getint('serial', 'tcp_port', fallback=502)
+            framer = self.settings.get('serial', 'framer', fallback='socket').lower()
+
+            self.log.info(
+                f"Connecting to Modbus TCP on {host}:{tcp_port} (Framer: {framer}, Request delay: {self.request_delay}s)..."
+            )
+            selected_framer = rtu_framer if framer == 'rtu' else socket_framer
+            self.client_modbus = ModbusTcpClient(
+                host=host, port=tcp_port, framer=selected_framer, timeout=3
+            )
+        else:
+            port = self.settings.get('serial', 'port', fallback='/dev/ttyUSB0')
+            baud = self.settings.getint('serial', 'baudrate', fallback=9600)
+            self.log.info(f"Connecting to Modbus RTU on {port} ({baud} baud)...")
+            self.client_modbus = ModbusSerialClient(
+                port=port,
+                baudrate=baud,
+                stopbits=1,
+                parity='N',
+                bytesize=8,
+                timeout=3
+            )
+
         if not self.client_modbus.connect():
             self.log.error("Failed to connect to Modbus interface!")
             # We don't exit hard here, allowing the loop to retry later
@@ -95,6 +126,10 @@ class GrowattService:
         self.mqtt_error_topic = self.settings.get('mqtt', 'error_topic', fallback='inverter/growatt/error')
         self.log.info(f"Connecting to MQTT Broker at {host}:{port}...")
         self.client_mqtt = mqtt.Client()
+        mqtt_user = self.settings.get('mqtt', 'user', fallback=None)
+        mqtt_pass = self.settings.get('mqtt', 'password', fallback=None)
+        if mqtt_user:
+            self.client_mqtt.username_pw_set(mqtt_user, mqtt_pass)
         self.client_mqtt.on_connect = self._on_mqtt_connect
         self.client_mqtt.on_disconnect = self._on_mqtt_disconnect
         self.client_mqtt.on_message = self.on_message
@@ -105,9 +140,10 @@ class GrowattService:
         self.discovery = HADiscoveryManager(self.client_mqtt, self.mqtt_topic)
         try:
             self.client_mqtt.connect(host, port, 60)
-            topic_control = f"{self.mqtt_topic}/control/#" 
-            self.client_mqtt.subscribe(topic_control)
-            self.log.info(f"subscribe control topics: {topic_control}")
+            topic_control = f"{self.mqtt_topic}/control/#"
+            topic_set = f"{self.mqtt_topic}/set"
+            self.client_mqtt.subscribe([(topic_control, 0), (topic_set, 0)])
+            self.log.info(f"Subscribed to control topics: {topic_control}, {topic_set}")
             self.client_mqtt.loop_start()  
             # MQTT v5 Properties (optional, if supported by broker)
             self.mqtt_props = Properties(PacketTypes.PUBLISH)
@@ -143,13 +179,19 @@ class GrowattService:
             self.discovery.set_ha_status(status)
             return
         try:
-            # 1. Parse incoming message
-            # e.g. inverter/growatt/control/BatDischargePowerLimit -> BatDischargePowerLimit Payload -> value 50
-            command = msg.topic.split("/")[-1]
-            payload_str = msg.payload.decode()
+            payload_str = msg.payload.decode('utf-8').strip()
+            if msg.topic == f"{self.mqtt_topic}/set":
+                data = json.loads(payload_str)
+                command = data.get("command")
+                raw_val = data.get("value")
+            else:
+                # e.g. inverter/growatt/control/BatDischargePowerLimit -> BatDischargePowerLimit
+                command = msg.topic.split("/")[-1]
+                raw_val = payload_str
+
             try:
-                value = int(float(payload_str))
-            except ValueError:
+                value = int(float(raw_val))
+            except (TypeError, ValueError):
                 self.log.error(f"Illegal payload for {command}: {payload_str}")
                 return
 
@@ -157,10 +199,10 @@ class GrowattService:
 
             # 2. Send command to inverter
             if self.inverters:
-                inv_obj = self.inverters[0]['inverter']
+                inv_obj = self.inverters[0]['obj']
                 success = inv_obj.write_command(command, value, self.modbus_lock)
                 if not success:
-                    self.log.warning(f"CM {command} could not be executed.")
+                    self.log.warning(f"CMD {command} could not be executed.")
 
         except Exception as e:
             self.log.error(f"Critical error in on_message: {e}")
@@ -180,7 +222,13 @@ class GrowattService:
             self.log.info(f"Initializing Inverter '{name}' (Unit: {unit}, Model: {model})")
             
             # Using the new signature from growatt.py
-            inverter_obj = Growatt(self.client_modbus, name, unit, model)
+            inverter_obj = Growatt(
+                self.client_modbus,
+                name,
+                unit,
+                model,
+                request_delay=self.request_delay,
+            )
             
             self.inverters.append({
                 'obj': inverter_obj,
@@ -288,7 +336,7 @@ def main():
     parser.add_argument('-c', '--config', default=DEFAULT_CONFIG_PATH, help='Path to config file')
     args = parser.parse_args()
 
-    print("""
+    print(r"""
    ____                        _   _   ____  __  __  ___ _____ _____ 
   / ___|_ __ _____      ____ _| |_| |_|___ \|  \/  |/ _ \_   _|_   _|
  | |  _| '__/ _ \ \ /\ / / _` | __| __| __) | |\/| | | | || |   | |  

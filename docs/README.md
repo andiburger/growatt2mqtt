@@ -12,3 +12,8 @@ Note: The original file name doesn't match the version specified in the document
 
 Source: http://www.growatt.pl/dokumenty/Inne/Growatt%20PV%20Inverter%20Modbus%20RS485%20RTU%20Protocol%20V3.04.pdf
 
+----
+[VPP Protocol V2.01](2.1.GROWATT.VPP.COMMUNICATION.PROTOCOL.OF.INVERTER_V2.01.pdf)
+
+Growatt VPP Communication Protocol of Inverter (Holding Registers 30000–30499, Input Registers 31000–31599).
+
