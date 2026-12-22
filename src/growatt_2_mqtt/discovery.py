@@ -48,22 +48,31 @@ class HADiscoveryManager:
             return None, None, None
             
         # 2. Numeric Sensors
-        if key_upper.startswith("P") or "POWER" in key_upper:
-            return "W", "power", "measurement"
-        if key_upper.startswith("E") or "ENERGY" in key_upper or "TODAY" in key_upper or "TOTAL" in key_upper:
-            return "kWh", "energy", "total_increasing"
-        if key_upper.startswith("V") and "VERSION" not in key_upper:
+        if "TEMP" in key_upper or "TINV" in key_upper:
+            return "°C", "temperature", "measurement"
+        if "TIME" in key_upper:
+            return "s", "duration", "total_increasing"
+        if (key_upper.startswith("V") or "VOLT" in key_upper) and "VERSION" not in key_upper:
             return "V", "voltage", "measurement"
-        if key_upper.startswith("I"):
+        if key_upper.startswith("I") or "CURRENT" in key_upper:
             return "A", "current", "measurement"
         if key_upper.startswith("F") or "FREQ" in key_upper:
             return "Hz", "frequency", "measurement"
-        if "TEMP" in key_upper or "TINV" in key_upper:
-            return "°C", "temperature", "measurement"
-        if "SOC" in key_upper:
+        if "SOC" in key_upper or "SOH" in key_upper:
             return "%", "battery", "measurement"
-        if "TIME" in key_upper:
-            return "s", "duration", "total_increasing"
+        if (
+            key_upper.startswith("E")
+            or "ENERGY" in key_upper
+            or "TODAY" in key_upper
+            or "DAILY" in key_upper
+            or "CUMULATIVE" in key_upper
+            or key_upper in ("TOTALPOWERTOUSER", "TOTALPOWERTOGRID")
+        ):
+            return "kWh", "energy", "total_increasing"
+        if key_upper.startswith("P") or "POWER" in key_upper:
+            return "W", "power", "measurement"
+        if "TOTAL" in key_upper:
+            return "kWh", "energy", "total_increasing"
             
         # Generic fallback for unknown numbers
         return None, None, "measurement"

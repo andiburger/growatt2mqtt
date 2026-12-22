@@ -8,6 +8,7 @@ Supports TL-X, TL-XH, and other series via flexible register maps.
 
 import logging
 import struct
+import time
 from pymodbus.exceptions import ModbusIOException, ModbusException
 from pymodbus.pdu import ExceptionResponse
 
@@ -155,6 +156,19 @@ except ImportError:
         "Could not import growatt_MOD_TL3_XH_input. MOD TL3-XH functionality might be limited."
     )
 
+# 9. VPP Input Registers
+try:
+    from .register_maps.growatt_vpp_input import (
+        REG_INPUT_VPP_31000_MAP,
+        REG_INPUT_VPP_31100_MAP,
+        REG_INPUT_VPP_31200_MAP,
+    )
+except ImportError:
+    REG_INPUT_VPP_31000_MAP = {}
+    REG_INPUT_VPP_31100_MAP = {}
+    REG_INPUT_VPP_31200_MAP = {}
+    logging.warning("Could not import growatt_vpp_input.")
+
 # Holding Registers
 try:
     from .register_maps.growatt_MOD_TL3_XH_holding import (
@@ -171,6 +185,22 @@ except ImportError:
     logging.warning(
         "Could not import growatt_MOD_TL3_XH_holding. Holding register functionality might be limited."
     )
+
+try:
+    from .register_maps.growatt_vpp_holding import (
+        REG_HOLDING_VPP_30000_MAP,
+        REG_HOLDING_VPP_30100_MAP,
+        REG_HOLDING_VPP_30200_MAP,
+        REG_HOLDING_VPP_30400_MAP,
+        REG_HOLDING_VPP_WRITE_MAP,
+    )
+except ImportError:
+    REG_HOLDING_VPP_30000_MAP = {}
+    REG_HOLDING_VPP_30100_MAP = {}
+    REG_HOLDING_VPP_30200_MAP = {}
+    REG_HOLDING_VPP_30400_MAP = {}
+    REG_HOLDING_VPP_WRITE_MAP = {}
+    logging.warning("Could not import growatt_vpp_holding.")
 
 try:
     from .register_maps.growatt_MAX_holding import REG_HOLDING_MAX_MAP
@@ -222,6 +252,28 @@ except ImportError:
 # --- Constants & Lookups ---
 
 STATE_CODES = {0: "Waiting", 1: "Normal", 3: "Fault", 4: "Flash"}
+
+VPP_STATE_CODES = {
+    0: "Standby",
+    1: "Self-test",
+    2: "Reserved",
+    3: "Fault",
+    4: "Upgrade",
+    5: "PV Online & Battery Offline",
+    6: "Battery Online & PV Online",
+    7: "Off-Grid (PV & Battery)",
+    8: "Off-Grid (Battery Only)",
+    9: "Bypass",
+}
+
+VPP_BATTERY_STATUS_CODES = {
+    0: "Standby",
+    1: "Disconnected",
+    2: "Charging",
+    3: "Discharging",
+    4: "Fault",
+    5: "Upgrade",
+}
 
 INVERTER_RUN_STATES = {
     0: "Waiting module",
@@ -296,23 +348,35 @@ class Growatt:
     Main class to control and read data from Growatt Inverters via Modbus RTU.
     """
 
-    def __init__(self, client, name, unit, model, log=None):
+    def __init__(self, client, name, unit, model, log=None, request_delay=0.0):
         """
         Initialize the inverter object.
 
-        :param client: Pymodbus Serial Client object (must be connected)
+        :param client: Pymodbus Client object (Serial or TCP)
         :param name: Name of the inverter (for logging)
-        :param unit: Modbus Unit ID (Slave Address)
-        :param model: Model variant, e.g., "TL-XH" or "TL3X"
+        :param unit: Modbus Unit ID (Slave / Device Address)
+        :param model: Model variant, e.g., "TL-XH", "MOD-XH", or "VPP"
         :param log: Optional logger (if None, a default logger will be created)
+        :param request_delay: Optional delay in seconds after each register block read (e.g. 0.5s for ShineWiFi-X TCP)
         """
         self.client = client
         self.name = name
         self.unit = unit
         self.model = model
+        self.request_delay = request_delay
         self.offline_counter = 0
         self.is_sleeping = False
-        self.log = logging.getLogger(f"Growatt_{name}")
+        self.log = log or logging.getLogger(f"Growatt_{name}")
+
+    def _call_modbus(self, method, **kwargs):
+        """
+        Calls a pymodbus client method using 'device_id' (pymodbus >= 3.10)
+        with automatic fallback to 'slave' (pymodbus 3.5 - 3.9).
+        """
+        try:
+            return method(**kwargs, device_id=self.unit)
+        except TypeError:
+            return method(**kwargs, slave=self.unit)
 
     def read_settings(self):
         """
@@ -474,6 +538,37 @@ class Growatt:
             )
             if block2:
                 data.update(block2)
+
+        # --- Logic for VPP Protocol ---
+        elif self.model == "VPP" and REG_HOLDING_VPP_30000_MAP:
+            self.log.info(f"Reading Holding Registers for {self.name} (VPP)...")
+
+            block1 = self._read_block(
+                30000, 100, REG_HOLDING_VPP_30000_MAP, is_input_reg=False
+            )
+            if self.is_sleeping:
+                return {"InverterStatus": 0, "StatusText": "Offline/Sleeping"}
+            if block1:
+                data.update(block1)
+
+            block2 = self._read_block(
+                30100, 100, REG_HOLDING_VPP_30100_MAP, is_input_reg=False
+            )
+            if block2:
+                data.update(block2)
+
+            block3 = self._read_block(
+                30200, 100, REG_HOLDING_VPP_30200_MAP, is_input_reg=False
+            )
+            if block3:
+                data.update(block3)
+
+            block4 = self._read_block(
+                30400, 100, REG_HOLDING_VPP_30400_MAP, is_input_reg=False
+            )
+            if block4:
+                data.update(block4)
+
         return data
 
     def _read_block(self, start_reg, length, map_ref, is_input_reg=True):
@@ -486,14 +581,29 @@ class Growatt:
         :return: Dictionary of parsed data or None on error
         """
         try:
+            # Reconnect automatically if the connection (e.g., Modbus TCP socket) dropped
+            if hasattr(self.client, "connected") and not self.client.connected:
+                self.client.connect()
+                if self.request_delay > 0:
+                    time.sleep(self.request_delay)
+
             if is_input_reg:
-                rr = self.client.read_input_registers(
-                    address=start_reg, count=length, slave=self.unit
+                rr = self._call_modbus(
+                    self.client.read_input_registers,
+                    address=start_reg,
+                    count=length,
                 )
             else:
-                rr = self.client.read_holding_registers(
-                    address=start_reg, count=length, slave=self.unit
+                rr = self._call_modbus(
+                    self.client.read_holding_registers,
+                    address=start_reg,
+                    count=length,
                 )
+
+            # Give gateways / ShineWiFi-X sticks breathing room between block requests
+            if self.request_delay > 0:
+                time.sleep(self.request_delay)
+
             if isinstance(rr, (ModbusException, ExceptionResponse)):
                 self.offline_counter += 1
                 if self.offline_counter < 5:
@@ -517,7 +627,15 @@ class Growatt:
             # Parse raw data using the register map
             return self._parse_registers(rr, start_reg, map_ref)
         except Exception as e:
-            self.log.exception(f"Exception reading block {start_reg}: {e}")
+            self.log.warning(
+                f"Connection hiccup reading block {start_reg}: {e} -> Resetting connection..."
+            )
+            try:
+                self.client.close()
+                time.sleep(1.0)
+                self.client.connect()
+            except Exception:
+                pass
             return None
 
     def _parse_registers(self, row, base_index, reg_map):
@@ -553,7 +671,7 @@ class Growatt:
                 except Exception:
                     val = str(regs)  # Fallback
 
-            if dtype == "uint32":
+            elif dtype == "uint32":
                 val_standard = (regs[0] << 16) + regs[1]
                 # Smart Swap für Energie und Leistungswerte wenn nötig
                 if val_standard > 100000000 or (
@@ -576,6 +694,10 @@ class Growatt:
                 # Handle Two's Complement for negative values
                 if val > 0x7FFFFFFF:
                     val -= 0x100000000
+                if scale == 1:
+                    val = int(val)
+                else:
+                    val = round(float(val) / scale, 2)
 
             elif dtype == "int":
                 # 16-Bit Signed
@@ -583,6 +705,10 @@ class Growatt:
                 # Handle Two's Complement
                 if val > 0x7FFF:
                     val -= 0x10000
+                if scale == 1:
+                    val = int(val)
+                else:
+                    val = round(float(val) / scale, 2)
             elif dtype == "float":
                 # 32-Bit Float (2 Registers, Big Endian)
                 try:
@@ -607,9 +733,9 @@ class Growatt:
         - Map error codes to text
         - Calculate derived values if needed
         """
-        # 1. Split Inverter Status (Register 3000 or 0)
-        # Low Byte = Status, High Byte = Run Mode
+        # 1. Split / Map Inverter Status
         if "InverterStatus" in data and self.model in ("TL-XH", "MOD-XH"):
+            # Low Byte = Status, High Byte = Run Mode
             self.log.debug("inverter status processing")
             raw = int(data["InverterStatus"])
             status = raw & 0xFF
@@ -622,7 +748,15 @@ class Growatt:
                 data["StatusMode"] = "Normal (Battery Idle)"
             else:
                 data["StatusMode"] = INVERTER_RUN_STATES.get(mode, f"Unknown ({mode})")
-        else:
+        elif "InverterStatus" in data and self.model == "VPP":
+            status = int(data["InverterStatus"])
+            data["StatusText"] = VPP_STATE_CODES.get(status, f"Unknown({status})")
+            if "BatteryWorkingStatus" in data:
+                bat_status = int(data["BatteryWorkingStatus"])
+                data["BatteryStatusText"] = VPP_BATTERY_STATUS_CODES.get(
+                    bat_status, f"Unknown({bat_status})"
+                )
+        elif "InverterStatus" in data:
             status = int(data["InverterStatus"])
             data["StatusText"] = STATE_CODES.get(status, f"Unknown({status})")
 
@@ -635,6 +769,12 @@ class Growatt:
         if "DeratingMode" in data:
             code = int(data["DeratingMode"])
             data["DeratingText"] = DERATING_MODE.get(code, "Unknown")
+
+        # 4. Calculate household consumption when ActivePower and MeterPower are available
+        if "ActivePower" in data and "MeterPower" in data:
+            data["PacToLocalLoad"] = round(
+                max(0.0, float(data["ActivePower"]) + float(data["MeterPower"])), 2
+            )
 
         return data
 
@@ -827,9 +967,30 @@ class Growatt:
             block2 = self._read_block(3125, 125, MAP_MOD_TL3_XH_BAT, is_input_reg=True)
             if block2:
                 data.update(block2)
+        # --- Logic for VPP Protocol ---
+        elif self.model == "VPP" and REG_INPUT_VPP_31000_MAP:
+            block1 = self._read_block(
+                31000, 100, REG_INPUT_VPP_31000_MAP, is_input_reg=True
+            )
+            if self.is_sleeping:
+                return {"InverterStatus": 0, "StatusText": "Offline/Sleeping"}
+            if block1:
+                data.update(block1)
+
+            block2 = self._read_block(
+                31100, 100, REG_INPUT_VPP_31100_MAP, is_input_reg=True
+            )
+            if block2:
+                data.update(block2)
+
+            block3 = self._read_block(
+                31200, 100, REG_INPUT_VPP_31200_MAP, is_input_reg=True
+            )
+            if block3:
+                data.update(block3)
         else:
             self.log.warning(f"No valid register map found for model: {self.model}")
-            self.log.warning(self.get_supported_models_help)
+            self.log.warning(self.get_supported_models_help())
 
         # Apply post-processing (Text mapping, bit splitting)
         if data:
@@ -878,8 +1039,11 @@ class Growatt:
         10. MOD-XH
             - Description: Growatt MOD TL3-XH 3-Phase Battery Ready Hybrid Inverters.
             - Registers: 3000-3124 (Inverter), 3125-3249 (Battery/BDC).
+        11. VPP
+            - Description: Growatt VPP Communication Protocol V2.01.
+            - Registers: 31000-31299 (Input), 30000-30499 (Holding).
         Usage Example:
-        python growatt2mqtt.py --model TL-XH
+        growatt-run -c growatt.cfg
         """
 
     def write_command(self, command: str, value: int, lock) -> bool:
@@ -891,14 +1055,27 @@ class Growatt:
         :return: True if successful, False otherwise
         """
         if self.model == "MOD-XH" and command not in REG_HOLDING_MOD_TL3_XH_WRITE_MAP:
-            logging.error(f"Unbekannter Befehl für Inverter {self.name}: {command}")
+            logging.error(f"Unknown command for inverter {self.name}: {command}")
             return False
-        register = REG_HOLDING_MOD_TL3_XH_WRITE_MAP[command]
+        elif self.model == "VPP" and command not in REG_HOLDING_VPP_WRITE_MAP:
+            logging.error(f"Unknown command for inverter {self.name}: {command}")
+            return False
+        elif self.model not in ["MOD-XH", "VPP"]:
+            logging.error(
+                f"Writing commands is not yet supported for model {self.model}"
+            )
+            return False
+
+        if self.model == "VPP":
+            register = REG_HOLDING_VPP_WRITE_MAP[command]
+        else:
+            register = REG_HOLDING_MOD_TL3_XH_WRITE_MAP[command]
+
         try:
             with lock:
                 # Modbus Function Code 06 (Write Single Register)
-                response = self.client.write_register(
-                    address=register, value=value, slave=self.unit
+                response = self._call_modbus(
+                    self.client.write_register, address=register, value=value
                 )
             if isinstance(response, (ModbusException, ExceptionResponse)):
                 logging.error(
@@ -922,8 +1099,8 @@ class Growatt:
         """
         try:
             # Function Code 06 (Write Single Register)
-            response = self.client.write_register(
-                address=register, value=value, slave=self.unit
+            response = self._call_modbus(
+                self.client.write_register, address=register, value=value
             )
             if isinstance(response, (ModbusException, ExceptionResponse)):
                 logging.error(f"Error writing {register}: {response}")

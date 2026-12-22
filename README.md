@@ -1,17 +1,18 @@
 # growatt2mqtt --- A Python-based Growatt Modbus MQTT Bridge (Read & Write)
 
-A Python-based bridge to communicate with Growatt Inverters (specifically **MOD TL3-XH**) via Modbus RS485 and publish data to MQTT. 
+A Python-based bridge to communicate with Growatt Inverters via **Modbus RS485 (Serial)** or **Modbus TCP** (including **ShineWiFi-X** sticks on port 502 and RS485-to-Ethernet gateways) and publish data to MQTT.
 
-Unlike simple monitoring scripts, this project supports **writing to holding registers**, allowing you to control battery limits and AC charging via Home Assistant.
+Unlike simple monitoring scripts, this project supports **writing to holding registers**, allowing you to control battery limits, remote power dispatch (VPP), export limitation, and AC charging via Home Assistant.
 
 ## Features
 
-* 📡 **Live Monitoring:** Reads PV power, Grid voltage, Battery status (SOC, Power), and Load consumption.
-* 🎛️ **Control:** Allows writing to registers to control Battery Charge/Discharge limits and AC Charging.
+* 📡 **Live Monitoring:** Reads PV power, Grid voltage, Battery status (SOC, SOH, Power), Smart Meter import/export, and calculated local load (`PacToLocalLoad`).
+* 🌐 **RS485 Serial & Modbus TCP:** Connect via a local USB-RS485 cable or wirelessly to a ShineWiFi-X stick (port 502) / Modbus TCP gateway, with automatic TCP reconnection and request pacing.
+* ⚡ **VPP Protocol Support:** Full support for Growatt's VPP Communication Protocol V2.01 (`30000+` / `31000+` register ranges) alongside MOD-XH, TL-XH, SPH, SPA, MIX, MAX, and TL3X maps.
+* 🎛️ **Control:** Allows writing to registers to control Battery Charge/Discharge limits, VPP Remote Power Control, Export Limitation, and AC Charging.
 * 🪄 **MQTT Auto-Discovery:** Seamless Plug & Play integration with Home Assistant (no manual YAML configuration required!).
-* 📦 **Modern Packaging:** Easy installation via `pip`, systemd service, or `Docker`.
+* 📦 **Modern Packaging:** Easy installation via `pip`, systemd service, or `Docker` / `Docker Compose`.
 * 🏠 **Home Assistant Ready:** Optimized for easy integration with HA automation and the HA Energy Dashboard.
-* 🔧 **MOD TL3-XH Optimized:** Uses the correct register map (3000+ range) for newer firmware versions.
 ---
 
 ## 🚀 Installation
@@ -22,7 +23,7 @@ You can install the package directly from the source.
 
 ```bash
 # 1. Clone repository
-git clone [https://github.com/YOUR_USER_NAME/growatt2mqtt.git](https://github.com/YOUR_USER_NAME/growatt2mqtt.git)
+git clone https://github.com/andiburger/growatt2mqtt.git
 cd growatt2mqtt
 
 # Create a virtual environment named 'venv'
@@ -36,46 +37,67 @@ pip install .
 
 # 3. Setup configuration
 cp growatt2mqtt.cfg.example growatt.cfg
-nano growatt.cfg  # <-- Edit MQTT IP and Serial Port here
+nano growatt.cfg  # <-- Edit MQTT IP and Serial/TCP connection settings here
 
 # 4. Run
 growatt-run -c growatt.cfg
 ```
 
-### Option B: Docker
+### Option B: Docker / Docker Compose
 
-A Dockerfile is included to run the bridge in an isolated environment.
+A `Dockerfile` and `compose.yaml` are included to run the bridge in an isolated environment.
+
+#### Using Docker Compose (Recommended for Modbus TCP / ShineWiFi-X)
+
+1. Copy `growatt2mqtt.cfg.example` to `growatt.cfg` and configure your `[serial]` (or `type = tcp`) and `[mqtt]` settings.
+2. Start the container:
+
+```bash
+docker compose up -d
+```
+*(If using an RS485 USB adapter instead of TCP, uncomment the `devices:` block in `compose.yaml`.)*
+
+#### Using `docker run`
 
 ```bash
 # 1. Pull Image
-docker pull ghcr.io/dein-user/growatt-2-mqtt:latest
+docker pull ghcr.io/andiburger/growatt2mqtt:latest
 
-# 2. Run Container
-# Note: You must map the USB device and the config file!
+# 2a. Run Container (RS485 USB Serial)
 docker run -d \
-  --name growatt \
+  --name growatt2mqtt \
   --restart unless-stopped \
   --device /dev/ttyUSB0:/dev/ttyUSB0 \
-  -v $(pwd)/growatt.cfg:/config/growatt.cfg \
-  growatt-2-mqtt:latest
+  -v $(pwd)/growatt.cfg:/config/growatt.cfg:ro \
+  ghcr.io/andiburger/growatt2mqtt:latest
+
+# 2b. Run Container (Modbus TCP / ShineWiFi-X — no USB device needed)
+docker run -d \
+  --name growatt2mqtt \
+  --restart unless-stopped \
+  -v $(pwd)/growatt.cfg:/config/growatt.cfg:ro \
+  ghcr.io/andiburger/growatt2mqtt:latest
 ```
 
 
 ## ⚙️ Configuration
-Configuration is handled via the growatt2mqtt.cfg file.
+Configuration is handled via the `growatt.cfg` (see `growatt2mqtt.cfg.example` for all options).
 
-### Example Configuration
+### Example 1: RS485 USB Cable (`type = serial`)
 
 ```ini
 [time]
 # Data polling interval in seconds
 interval = 10
+# Settings/holding register polling interval (in cycles)
+settings_interval = 600
 # Time to sleep if inverter is offline (e.g., at night for PV-only systems)
 offline_interval = 60
 # Time to sleep after a communication error
 error_interval = 60
 
 [serial]
+type = serial
 port = /dev/ttyUSB0
 baudrate = 9600
 
@@ -90,8 +112,45 @@ discovery = true
 
 [inverters.main]
 unit = 1
-# Important for MOD TL3-XH: Use the XH specific protocol
-protocol_version = TL-XH
+measurement = mod_hybrid
+# Important for MOD TL3-XH: Use MOD-XH or TL-XH (or VPP if VPP firmware is active)
+protocol_version = MOD-XH
+```
+
+### Example 2: ShineWiFi-X Stick / Modbus TCP (`type = tcp`)
+
+If Growatt support or local firmware settings have enabled **Modbus TCP on port 502** (often exposing the **VPP** register map on ShineWiFi-X sticks):
+
+```ini
+[time]
+# A 15-30s interval is recommended for WiFi sticks to avoid overloading the dongle
+interval = 30
+settings_interval = 600
+offline_interval = 60
+error_interval = 60
+
+[serial]
+type = tcp
+host = 192.168.1.95
+tcp_port = 502
+# Framer selection:
+# - 'socket': Standard Modbus TCP (use for ShineWiFi-X with official local Modbus TCP / VPP enabled)
+# - 'rtu':    Modbus RTU over TCP (use for transparent RS485-to-Ethernet gateways)
+framer = socket
+# Delay between block reads in seconds (default: 0.5s for TCP so the WiFi stick can recover between requests)
+request_delay = 0.5
+
+[mqtt]
+host = 192.168.1.10
+port = 1883
+topic = house/solar
+error_topic = house/solar/error
+discovery = true
+
+[inverters.vpp_inverter]
+unit = 1
+measurement = vpp_hybrid
+protocol_version = VPP
 ```
 
 ## 🏠 Home Assistant Integration
@@ -152,17 +211,24 @@ mqtt:
 ```
 
 ## ✍️ Controlling the Inverter (Writing Holding Registers)
-You can change the inverter's settings by publishing JSON messages to the /set topic. For example, to change the maximum grid feed-in power:
+You can change writable inverter settings via MQTT in two ways:
 
-Topic: inverter/growatt/set
-### Payload:
-```JSON
-{
-  "command": "MaxPower",
-  "value": 5000
-}
-```
-Available commands depend on your register map (e.g., MaxPower, ChargePower, DischargePower).
+1. **JSON command on `<topic>/set`** (used automatically by Home Assistant Auto-Discovery switches and number entities):
+   - Topic: `inverter/growatt/set`
+   - Payload:
+     ```json
+     {
+       "command": "BatDischargePowerLimit",
+       "value": 50
+     }
+     ```
+2. **Direct value on `<topic>/control/<COMMAND>`**:
+   - Topic: `inverter/growatt/control/BatDischargePowerLimit`
+   - Payload: `50`
+
+Supported write commands depend on your `protocol_version`:
+* **`MOD-XH`**: `OnOff`, `BatChargePowerLimit`, `BatDischargePowerLimit`, `ACChargeEnable`
+* **`VPP`**: `ControlAuthority`, `OnOffCommand`, `RemotePowerControlEnable`, `RemotePowerControlChargingTime`, `RemoteChargeDischargePower`, `ACChargingEnable`, `ExportLimitationEnable`, `ExportLimitationPowerRate`
 
 ## 🛠 Simulated Environment (For Developers)
 If you want to develop, test, or build dashboards while the sun is down (and your real inverter is offline), you can use the built-in Modbus simulator. It creates a virtual serial tunnel and feeds realistic, fluctuating data to the bridge.
@@ -266,23 +332,27 @@ Use one of the following shortcodes in your config file to load the correct regi
 |MIX	|MIX / SPH Series (Alternative Layout)	|Basic (0-124), Storage/Energy Flow (1000-1124)|
 |MAX	|Commercial Inverters (MAX 1500V / MAX-X LV)	|Basic (0-124), Strings 1-16 (125-249), Strings 17-32 (875-999)|
 | MOD-XH | MOD TL3-XH Series (3-Phase Battery Ready Hybrid) | Inverter (3000-3124), Battery/BDC (3125-3249) |
+| VPP | Growatt VPP Protocol V2.01 (ShineWiFi-X TCP / Hybrid & Storage) | Input (31000-31299), Holding (30000-30499) |
 | EASTRON | Eastron SDM630 Smart Meter (Direct RS485 Connection) | Voltage/Amps (0-50), Power/Energy (52-80, 342) |
 | CHINT | Chint DTSU666 Smart Meter (Direct RS485 Connection) | Voltage/Amps (8192+), Power/Energy (8212+, 16384+) |
 
-Note: If you are unsure, start with TL3X for pure PV inverters or TL-XH for modern battery-ready systems.
+Note: If you are unsure, start with `TL3X` for pure PV inverters, `MOD-XH` / `TL-XH` for modern battery-ready systems over RS485, or `VPP` when connecting to a ShineWiFi-X stick with Modbus TCP port 502 enabled.
 
 ## Troubleshooting
 If you receive no data or errors:
 
-+ Check your wiring (A to A, B to B on RS485).
-
-+ Verify the unit ID (default is often 1).
-
-+ Set log_level = DEBUG in growatt2mqtt.cfg to see raw Modbus frames and parser outputs.
++ **RS485 Serial:** Check your wiring (A to A, B to B on RS485) and verify the `unit` ID (default is usually `1`).
++ **ShineWiFi-X / Modbus TCP:**
+  + Make sure TCP port `502` is open on the stick's IP (e.g., `nc -zv <stick-ip> 502`).
+  + If requests time out or fail to decode, switch `framer` between `socket` (standard Modbus TCP, used by official Growatt VPP firmware on ShineWiFi-X) and `rtu` (Modbus RTU over TCP, used by transparent RS485-to-TCP gateways).
+  + ShineWiFi-X sticks typically accept **only one active TCP connection at a time** — ensure no other integration (e.g., a separate Home Assistant Modbus integration) is polling port 502 simultaneously.
+  + Keep `interval` around `15`–`30` seconds and `request_delay = 0.5` so the stick isn't overwhelmed.
++ Set `log_level = DEBUG` in `growatt.cfg` to see raw Modbus responses and parsed payloads.
 
 ## Compatibility
 Currently the code is tested for the following models: 
 | Model | Compatibility | Covered Registers |
 | :---------| :--------------------------- | :---------------- |
-| Growatt MOD 5000TL3-XH |  &#x2611; | Input Reg / Holding Reg |
+| Growatt MOD 5000TL3-XH (RS485) |  &#x2611; | Input Reg / Holding Reg |
+| Growatt Hybrid + ShineWiFi-X (Modbus TCP / VPP V2.01) | &#x2611; | Input Reg (31000+) / Holding Reg (30000+) |
 | Growatt MIC 600TL-X | &#x2611;| Input Reg / part. Holding Reg |

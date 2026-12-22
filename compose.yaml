@@ -1,0 +1,13 @@
+services:
+  growatt2mqtt:
+    image: ghcr.io/andiburger/growatt2mqtt:latest
+    # Uncomment 'build: .' to build locally instead of pulling from GHCR
+    # build: .
+    container_name: growatt2mqtt
+    restart: unless-stopped
+    volumes:
+      - ./growatt.cfg:/config/growatt.cfg:ro
+    # Uncomment 'devices' below only when using RS485 USB (type = serial).
+    # Not needed for ShineWiFi-X / Modbus TCP (type = tcp).
+    # devices:
+    #   - /dev/ttyUSB0:/dev/ttyUSB0

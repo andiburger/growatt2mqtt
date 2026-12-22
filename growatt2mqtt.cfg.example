@@ -9,9 +9,24 @@ offline_interval = 60
 error_interval = 60
 
 [serial]
+# Connection type: 'serial' (default, RS485 USB adapter) or 'tcp' (ShineWiFi-X / Modbus TCP gateway)
+type = serial
+
+# --- Settings for type = serial ---
 # Use 'ls /dev/serial/by-id/*' to find the stable path for your RS485 adapter
 port = /dev/ttyUSB0
 baudrate = 9600
+
+# --- Settings for type = tcp ---
+# IP address of your ShineWiFi-X stick or RS485-to-TCP gateway
+host = 192.168.1.100
+tcp_port = 502
+# Framer mode:
+#   'socket' = Standard Modbus TCP (use this for ShineWiFi-X with official VPP / port 502 enabled)
+#   'rtu'    = Modbus RTU over TCP (use this for transparent RS485-to-Ethernet gateways)
+framer = socket
+# Optional delay (in seconds) between consecutive register block reads (default: 0.5 for tcp, 0.0 for serial)
+request_delay = 0.5
 
 [general]
 # Set to DEBUG to see raw register values in the console
@@ -20,6 +35,9 @@ log_level = INFO
 [mqtt]
 host = 192.168.1.100
 port = 1883
+# Optional MQTT authentication:
+# user = mqtt_user
+# password = mqtt_pass
 topic = house/solar
 error_topic = house/solar/error
 # Enable Home Assistant MQTT Auto-Discovery (true/false)
@@ -52,3 +70,9 @@ protocol_version = MOD-XH
 # unit = 1
 # measurement = max_inverter
 # protocol_version = MAX
+
+# Example 5: Inverter via Growatt VPP Protocol (e.g., ShineWiFi-X on TCP port 502)
+# [inverters.vpp_inverter]
+# unit = 1
+# measurement = vpp_hybrid
+# protocol_version = VPP

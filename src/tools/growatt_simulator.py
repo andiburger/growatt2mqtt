@@ -6,8 +6,13 @@ import math
 import argparse
 
 from pymodbus.server import StartSerialServer
-from pymodbus.datastore import ModbusSlaveContext, ModbusServerContext
-from pymodbus.datastore import ModbusSparseDataBlock
+from pymodbus.datastore import ModbusServerContext, ModbusSparseDataBlock
+try:
+    from pymodbus.datastore import ModbusDeviceContext as _DeviceContext
+    _CONTEXT_KWARG = "devices"
+except ImportError:
+    from pymodbus.datastore import ModbusSlaveContext as _DeviceContext
+    _CONTEXT_KWARG = "slaves"
 
 # --- Logging Setup ---
 logging.basicConfig(format='%(asctime)s - %(levelname)s - Simulator: %(message)s', level=logging.INFO)
@@ -156,14 +161,14 @@ class GrowattSimulator:
         regs = self.profile.get_initial_registers()
         
         # ModbusSparseDataBlock perfect for sparse register maps 
-        store = ModbusSlaveContext(
+        store = _DeviceContext(
             di=ModbusSparseDataBlock({0: 0}),
             co=ModbusSparseDataBlock({0: 0}),
             hr=ModbusSparseDataBlock(regs["hr"]),
             ir=ModbusSparseDataBlock(regs["ir"])
         )
         
-        self.context = ModbusServerContext(slaves={1: store}, single=True)
+        self.context = ModbusServerContext(**{_CONTEXT_KWARG: {1: store}}, single=True)
 
     def update_loop(self):
         """
