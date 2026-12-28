@@ -9,8 +9,27 @@ Supports TL-X, TL-XH, and other series via flexible register maps.
 import logging
 import struct
 import time
-from pymodbus.exceptions import ModbusIOException, ModbusException
-from pymodbus.pdu import ExceptionResponse
+
+try:
+    from pymodbus import ModbusException
+except ImportError:
+    from pymodbus.exceptions import ModbusException
+
+try:
+    from pymodbus import ExceptionResponse
+except ImportError:
+    try:
+        from pymodbus.pdu import ExceptionResponse
+    except ImportError:
+        ExceptionResponse = ()
+
+
+def _is_modbus_error(response) -> bool:
+    """Checks whether a PyModbus client response represents an error across PyModbus 3.x and 4.x."""
+    if response is None or isinstance(response, (ModbusException, ExceptionResponse)):
+        return True
+    is_err = getattr(response, "isError", None)
+    return bool(callable(is_err) and is_err())
 
 # --- Import Register Maps ---
 # Ensure these files are located in the same directory.
@@ -612,7 +631,7 @@ class Growatt:
             if self.request_delay > 0:
                 time.sleep(self.request_delay)
 
-            if isinstance(rr, (ModbusException, ExceptionResponse)):
+            if _is_modbus_error(rr):
                 self.offline_counter += 1
                 if self.offline_counter < 5:
                     self.log.warning(
@@ -1111,7 +1130,7 @@ class Growatt:
                 response = self._call_modbus(
                     self.client.write_register, address=register, value=value
                 )
-            if isinstance(response, (ModbusException, ExceptionResponse)):
+            if _is_modbus_error(response):
                 logging.error(
                     f"Modbus Write Error of CMD {command} (Reg {register}): {response}"
                 )
@@ -1136,7 +1155,7 @@ class Growatt:
             response = self._call_modbus(
                 self.client.write_register, address=register, value=value
             )
-            if isinstance(response, (ModbusException, ExceptionResponse)):
+            if _is_modbus_error(response):
                 logging.error(f"Error writing {register}: {response}")
                 return False
             logging.info(f"Write success: Register {register} = {value}")
