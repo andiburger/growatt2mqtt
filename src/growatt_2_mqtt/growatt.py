@@ -1046,6 +1046,16 @@ class Growatt:
         growatt-run -c growatt.cfg
         """
 
+    def get_writable_commands(self):
+        """
+        Returns the set of holding register command names writable via MQTT for this model.
+        """
+        if self.model == "MOD-XH":
+            return set(REG_HOLDING_MOD_TL3_XH_WRITE_MAP.keys())
+        if self.model == "VPP":
+            return set(REG_HOLDING_VPP_WRITE_MAP.keys())
+        return set()
+
     def write_command(self, command: str, value: int, lock) -> bool:
         """
         Write a command to the inverter using Modbus.

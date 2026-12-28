@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 Growatt2MQTT - Refactored Main Service
 Reads Growatt Inverter Data via Modbus RTU and publishes to MQTT.
@@ -21,11 +20,12 @@ from pymodbus.client import ModbusSerialClient
 
 # Import our new Inverter class
 from .growatt import Growatt
+
 # Import Discovery Manager for Home Assistant Auto-Discovery
 from .discovery import HADiscoveryManager
 
 # --- Constants ---
-DEFAULT_CONFIG_PATH = 'growatt2mqtt.cfg'
+DEFAULT_CONFIG_PATH = "growatt2mqtt.cfg"
 
 
 class GrowattService:
@@ -47,10 +47,10 @@ class GrowattService:
         # Logger Setup
         logging.basicConfig(
             level=logging.INFO,
-            format='[%(asctime)s] {%(filename)s:%(lineno)d} %(levelname)s - %(message)s',
-            handlers=[logging.StreamHandler(sys.stdout)]
+            format="[%(asctime)s] {%(filename)s:%(lineno)d} %(levelname)s - %(message)s",
+            handlers=[logging.StreamHandler(sys.stdout)],
         )
-        self.log = logging.getLogger('GrowattService')
+        self.log = logging.getLogger("GrowattService")
         # Load Configuration immediately
         self._load_config()
 
@@ -62,54 +62,56 @@ class GrowattService:
         self.settings = RawConfigParser()
         self.settings.read(self.config_path)
         # Set Log Level
-        log_level_str = self.settings.get('general', 'log_level', fallback='INFO').upper()
-        self.settings_interval = 600 # Default
-        if self.settings.has_section('time') and self.settings.has_option('time', 'settings_interval'):
-            self.settings_interval = self.settings.getint('time', 'settings_interval')
+        log_level_str = self.settings.get(
+            "general", "log_level", fallback="INFO"
+        ).upper()
+        self.settings_interval = 600  # Default
+        if self.settings.has_section("time") and self.settings.has_option(
+            "time", "settings_interval"
+        ):
+            self.settings_interval = self.settings.getint("time", "settings_interval")
         self.log.setLevel(logging.getLevelName(log_level_str))
         self.log.info(f"Configuration loaded from {self.config_path}")
 
     def _setup_modbus(self):
         """Initializes the Modbus connection (RS485 Serial or Modbus TCP)."""
-        modbus_type = self.settings.get('serial', 'type', fallback='serial').lower()
-        default_delay = 0.5 if modbus_type == 'tcp' else 0.0
+        modbus_type = self.settings.get("serial", "type", fallback="serial").lower()
+        default_delay = 0.5 if modbus_type == "tcp" else 0.0
         self.request_delay = self.settings.getfloat(
-            'serial', 'request_delay', fallback=default_delay
+            "serial", "request_delay", fallback=default_delay
         )
 
-        if modbus_type == 'tcp':
+        if modbus_type == "tcp":
             from pymodbus.client import ModbusTcpClient
+
             try:
                 from pymodbus import FramerType
+
                 rtu_framer = FramerType.RTU
                 socket_framer = FramerType.SOCKET
             except ImportError:
                 from pymodbus.transaction import ModbusRtuFramer, ModbusSocketFramer
+
                 rtu_framer = ModbusRtuFramer
                 socket_framer = ModbusSocketFramer
 
-            host = self.settings.get('serial', 'host', fallback='192.168.1.100')
-            tcp_port = self.settings.getint('serial', 'tcp_port', fallback=502)
-            framer = self.settings.get('serial', 'framer', fallback='socket').lower()
+            host = self.settings.get("serial", "host", fallback="192.168.1.100")
+            tcp_port = self.settings.getint("serial", "tcp_port", fallback=502)
+            framer = self.settings.get("serial", "framer", fallback="socket").lower()
 
             self.log.info(
                 f"Connecting to Modbus TCP on {host}:{tcp_port} (Framer: {framer}, Request delay: {self.request_delay}s)..."
             )
-            selected_framer = rtu_framer if framer == 'rtu' else socket_framer
+            selected_framer = rtu_framer if framer == "rtu" else socket_framer
             self.client_modbus = ModbusTcpClient(
                 host=host, port=tcp_port, framer=selected_framer, timeout=3
             )
         else:
-            port = self.settings.get('serial', 'port', fallback='/dev/ttyUSB0')
-            baud = self.settings.getint('serial', 'baudrate', fallback=9600)
+            port = self.settings.get("serial", "port", fallback="/dev/ttyUSB0")
+            baud = self.settings.getint("serial", "baudrate", fallback=9600)
             self.log.info(f"Connecting to Modbus RTU on {port} ({baud} baud)...")
             self.client_modbus = ModbusSerialClient(
-                port=port,
-                baudrate=baud,
-                stopbits=1,
-                parity='N',
-                bytesize=8,
-                timeout=3
+                port=port, baudrate=baud, stopbits=1, parity="N", bytesize=8, timeout=3
             )
 
         if not self.client_modbus.connect():
@@ -120,14 +122,18 @@ class GrowattService:
 
     def _setup_mqtt(self):
         """Initializes the MQTT connection."""
-        host = self.settings.get('mqtt', 'host', fallback='localhost')
-        port = self.settings.getint('mqtt', 'port', fallback=1883)
-        self.mqtt_topic = self.settings.get('mqtt', 'topic', fallback='inverter/growatt')
-        self.mqtt_error_topic = self.settings.get('mqtt', 'error_topic', fallback='inverter/growatt/error')
+        host = self.settings.get("mqtt", "host", fallback="localhost")
+        port = self.settings.getint("mqtt", "port", fallback=1883)
+        self.mqtt_topic = self.settings.get(
+            "mqtt", "topic", fallback="inverter/growatt"
+        )
+        self.mqtt_error_topic = self.settings.get(
+            "mqtt", "error_topic", fallback="inverter/growatt/error"
+        )
         self.log.info(f"Connecting to MQTT Broker at {host}:{port}...")
         self.client_mqtt = mqtt.Client()
-        mqtt_user = self.settings.get('mqtt', 'user', fallback=None)
-        mqtt_pass = self.settings.get('mqtt', 'password', fallback=None)
+        mqtt_user = self.settings.get("mqtt", "user", fallback=None)
+        mqtt_pass = self.settings.get("mqtt", "password", fallback=None)
         if mqtt_user:
             self.client_mqtt.username_pw_set(mqtt_user, mqtt_pass)
         self.client_mqtt.on_connect = self._on_mqtt_connect
@@ -136,7 +142,9 @@ class GrowattService:
         # Set Last Will and Testament (LWT) for availability
         availability_topic = f"{self.mqtt_topic}/availability"
         # If the script crashes, the broker will publish 'offline' here
-        self.client_mqtt.will_set(availability_topic, payload="offline", qos=0, retain=True)
+        self.client_mqtt.will_set(
+            availability_topic, payload="offline", qos=0, retain=True
+        )
         self.discovery = HADiscoveryManager(self.client_mqtt, self.mqtt_topic)
         try:
             self.client_mqtt.connect(host, port, 60)
@@ -144,7 +152,7 @@ class GrowattService:
             topic_set = f"{self.mqtt_topic}/set"
             self.client_mqtt.subscribe([(topic_control, 0), (topic_set, 0)])
             self.log.info(f"Subscribed to control topics: {topic_control}, {topic_set}")
-            self.client_mqtt.loop_start()  
+            self.client_mqtt.loop_start()
             # MQTT v5 Properties (optional, if supported by broker)
             self.mqtt_props = Properties(PacketTypes.PUBLISH)
             self.mqtt_props.MessageExpiryInterval = 30
@@ -159,7 +167,9 @@ class GrowattService:
             self.client_mqtt.subscribe("homeassistant/status")
             # --- Publish 'online' status to availability topic ---
             availability_topic = f"{self.mqtt_topic}/availability"
-            self.client_mqtt.publish(availability_topic, payload="online", qos=0, retain=True)
+            self.client_mqtt.publish(
+                availability_topic, payload="online", qos=0, retain=True
+            )
         else:
             self.log.error(f"MQTT connection failed with code {rc}")
 
@@ -175,11 +185,11 @@ class GrowattService:
         :param msg: MQTT message
         """
         if msg.topic == "homeassistant/status":
-            status = msg.payload.decode('utf-8').lower()
+            status = msg.payload.decode("utf-8").lower()
             self.discovery.set_ha_status(status)
             return
         try:
-            payload_str = msg.payload.decode('utf-8').strip()
+            payload_str = msg.payload.decode("utf-8").strip()
             if msg.topic == f"{self.mqtt_topic}/set":
                 data = json.loads(payload_str)
                 command = data.get("command")
@@ -199,7 +209,7 @@ class GrowattService:
 
             # 2. Send command to inverter
             if self.inverters:
-                inv_obj = self.inverters[0]['obj']
+                inv_obj = self.inverters[0]["obj"]
                 success = inv_obj.write_command(command, value, self.modbus_lock)
                 if not success:
                     self.log.warning(f"CMD {command} could not be executed.")
@@ -211,16 +221,18 @@ class GrowattService:
         """Creates instances of the Growatt class based on config."""
         self.inverters = []
         for section in self.settings.sections():
-            if not section.startswith('inverters.'):
+            if not section.startswith("inverters."):
                 continue
 
-            name = section.split('.', 1)[1] # e.g. "main" from "inverters.main"
-            unit = self.settings.getint(section, 'unit')
-            model = self.settings.get(section, 'protocol_version') # e.g. "TL-XH"
-            measurement = self.settings.get(section, 'measurement')
+            name = section.split(".", 1)[1]  # e.g. "main" from "inverters.main"
+            unit = self.settings.getint(section, "unit")
+            model = self.settings.get(section, "protocol_version")  # e.g. "TL-XH"
+            measurement = self.settings.get(section, "measurement")
 
-            self.log.info(f"Initializing Inverter '{name}' (Unit: {unit}, Model: {model})")
-            
+            self.log.info(
+                f"Initializing Inverter '{name}' (Unit: {unit}, Model: {model})"
+            )
+
             # Using the new signature from growatt.py
             inverter_obj = Growatt(
                 self.client_modbus,
@@ -229,13 +241,15 @@ class GrowattService:
                 model,
                 request_delay=self.request_delay,
             )
-            
-            self.inverters.append({
-                'obj': inverter_obj,
-                'measurement': measurement,
-                'error_sleep': 0,
-                'cycles_since_settings': 999  # Force immediate read on start
-            })
+
+            self.inverters.append(
+                {
+                    "obj": inverter_obj,
+                    "measurement": measurement,
+                    "error_sleep": 0,
+                    "cycles_since_settings": 999,  # Force immediate read on start
+                }
+            )
 
     def run(self):
         """Main loop of the service."""
@@ -243,10 +257,10 @@ class GrowattService:
         self._setup_mqtt()
         self._init_inverters()
 
-        interval = self.settings.getint('time', 'interval', fallback=10)
-        offline_interval = self.settings.getint('time', 'offline_interval', fallback=60)
-        error_interval = self.settings.getint('time', 'error_interval', fallback=60)
-        discovery = self.settings.getboolean('mqtt', 'discovery', fallback=True)
+        interval = self.settings.getint("time", "interval", fallback=10)
+        offline_interval = self.settings.getint("time", "offline_interval", fallback=60)
+        error_interval = self.settings.getint("time", "error_interval", fallback=60)
+        discovery = self.settings.getboolean("mqtt", "discovery", fallback=True)
 
         self.log.info("Starting main loop...")
         while True:
@@ -254,67 +268,82 @@ class GrowattService:
             start_time = time.time()
             with self.modbus_lock:
                 for item in self.inverters:
-                    inv: Growatt = item['obj']
-                    
+                    inv: Growatt = item["obj"]
+
                     # Check error backoff
-                    if item['error_sleep'] > 0:
-                        item['error_sleep'] -= interval
+                    if item["error_sleep"] > 0:
+                        item["error_sleep"] -= interval
                         continue
 
                     try:
                         # 1. Read Live Data
                         data = inv.update()
-                        item['cycles_since_settings'] += 1
-                        
+                        item["cycles_since_settings"] += 1
+
                         if not data:
                             # No data (Inverter offline or Com error)
                             continue
-                        
+
                         any_inverter_online = True
                         # Trigger Discovery for Live Data
                         if discovery:
-                            self.discovery.publish_discovery(inv.name, inv.model, data.keys(), is_settings=False)
-                        
+                            self.discovery.publish_discovery(
+                                inv.name, inv.model, data.keys(), is_settings=False
+                            )
+
                         # 2. Read Settings / Holding Registers (Interval based)
-                        if item['cycles_since_settings'] >= self.settings_interval:  #every 2h
-                            settings = inv.read_settings()  # The new method from growatt.py
+                        if (
+                            item["cycles_since_settings"] >= self.settings_interval
+                        ):  # every 2h
+                            settings = (
+                                inv.read_settings()
+                            )  # The new method from growatt.py
                             if settings:
-                                self._publish(f"{self.mqtt_topic}/settings", settings, retain=True)
+                                self._publish(
+                                    f"{self.mqtt_topic}/settings", settings, retain=True
+                                )
                                 self.log.debug(f"Published settings for {inv.name}")
                                 if discovery:
-                                    self.discovery.publish_discovery(inv.name, inv.model, settings.keys(), is_settings=True)
-                                    self.log.debug(f"Published discovery for {inv.name}")
-                            item['cycles_since_settings'] = 0
+                                    self.discovery.publish_discovery(
+                                        inv.name,
+                                        inv.model,
+                                        settings.keys(),
+                                        is_settings=True,
+                                        writable_keys=inv.get_writable_commands(),
+                                    )
+                                    self.log.debug(
+                                        f"Published discovery for {inv.name}"
+                                    )
+                            item["cycles_since_settings"] = 0
 
                         # 3. Prepare and Send Data
                         payload = {
-                            'time': int(time.time()),
-                            'measurement': item['measurement'],
-                            'fields': data
+                            "time": int(time.time()),
+                            "measurement": item["measurement"],
+                            "fields": data,
                         }
-                        
-                        self.log.info(f"Data received from {inv.name}: {len(data)} registers")
+
+                        self.log.info(
+                            f"Data received from {inv.name}: {len(data)} registers"
+                        )
                         self.log.debug(f"Payload: {data}")
-                        
+
                         self._publish(self.mqtt_topic, payload)
 
                     except Exception as e:
                         self.log.error(f"Error processing inverter {inv.name}: {e}")
                         # Send Error Payload
-                        error_payload = {
-                            "name": inv.name,
-                            "error": str(e)
-                        }
+                        error_payload = {"name": inv.name, "error": str(e)}
                         self._publish(self.mqtt_error_topic, error_payload)
-                        item['error_sleep'] = error_interval
+                        item["error_sleep"] = error_interval
 
             # Sleep Logic
             sleep_time = interval if any_inverter_online else offline_interval
-            
+
             # Calculate actual sleep time (subtracting processing time)
             elapsed = time.time() - start_time
             actual_sleep = max(0.1, sleep_time - elapsed)
-            
+
             time.sleep(actual_sleep)
 
     def _publish(self, topic: str, payload: dict, retain: bool = False):
@@ -322,18 +351,17 @@ class GrowattService:
         try:
             json_str = json.dumps(payload, default=str)
             self.client_mqtt.publish(
-                topic, 
-                json_str, 
-                qos=0, 
-                retain=retain, 
-                properties=self.mqtt_props
+                topic, json_str, qos=0, retain=retain, properties=self.mqtt_props
             )
         except Exception as e:
             self.log.error(f"Failed to publish MQTT message: {e}")
 
+
 def main():
-    parser = argparse.ArgumentParser(description='Growatt2MQTT Service')
-    parser.add_argument('-c', '--config', default=DEFAULT_CONFIG_PATH, help='Path to config file')
+    parser = argparse.ArgumentParser(description="Growatt2MQTT Service")
+    parser.add_argument(
+        "-c", "--config", default=DEFAULT_CONFIG_PATH, help="Path to config file"
+    )
     args = parser.parse_args()
 
     print(r"""
@@ -345,7 +373,7 @@ def main():
     """)
 
     service = GrowattService(config_path=args.config)
-    
+
     try:
         service.run()
     except KeyboardInterrupt:

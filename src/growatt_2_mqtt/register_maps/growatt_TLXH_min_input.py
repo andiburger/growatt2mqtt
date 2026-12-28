@@ -68,13 +68,12 @@ REG_INPUT_TLXH_MIN_MAP = {
     "Vac_RS": (38, 1, 10, "uint"),
     "Vac_ST": (39, 1, 10, "uint"),
     "Vac_TR": (40, 1, 10, "uint"),
-    # 3041-3042: Energy To User Total - 0.1kWh
-    # Note: Sometimes labeled differently, check specific manual if unsure
-    "E_ToUser_Total": (41, 2, 10, "uint32"),
-    # 3043-3044: Energy To Grid Total - 0.1kWh
-    "E_ToGrid_Total": (43, 2, 10, "uint32"),
-    # 3045-3046: Energy Load Total - 0.1kWh
-    "E_Load_Total": (45, 2, 10, "uint32"),
+    # 3041-3042: Total Forward Power (ToUser) - 0.1W
+    "P_ToUser_Total": (41, 2, 10, "uint32"),
+    # 3043-3044: Total Reverse Power (ToGrid) - 0.1W
+    "P_ToGrid_Total": (43, 2, 10, "uint32"),
+    # 3045-3046: Total Load Power - 0.1W
+    "P_Load_Total": (45, 2, 10, "uint32"),
     # 3047-3048: Total Work Time - 0.5s
     "WorkTimeTotal": (47, 2, 2, "uint32"),
     # 3049-3050: Energy AC Today - 0.1kWh
@@ -87,15 +86,26 @@ REG_INPUT_TLXH_MIN_MAP = {
     "Epv1_Today": (55, 2, 10, "uint32"),
     # 3057-3058: PV1 Energy Total - 0.1kWh
     "Epv1_Total": (57, 2, 10, "uint32"),
-    # 3059-3062: PV2 Energy Today/Total
+    # 3059-3062: PV2 Energy Today/Total - 0.1kWh
     "Epv2_Today": (59, 2, 10, "uint32"),
     "Epv2_Total": (61, 2, 10, "uint32"),
-    # 3063-3066: PV3 Energy Today/Total
+    # 3063-3066: PV3 Energy Today/Total - 0.1kWh
     "Epv3_Today": (63, 2, 10, "uint32"),
     "Epv3_Total": (65, 2, 10, "uint32"),
-    # 3067-3070: PV4 Energy Today/Total
-    "Epv4_Today": (67, 2, 10, "uint32"),
-    "Epv4_Total": (69, 2, 10, "uint32"),
+    # 3067-3070: Energy To User Today/Total - 0.1kWh
+    "E_ToUser_Today": (67, 2, 10, "uint32"),
+    "E_ToUser_Total": (69, 2, 10, "uint32"),
+    # 3071-3074: Energy To Grid Today/Total - 0.1kWh
+    "E_ToGrid_Today": (71, 2, 10, "uint32"),
+    "E_ToGrid_Total": (73, 2, 10, "uint32"),
+    # 3075-3078: Energy Load Today/Total - 0.1kWh
+    "E_Load_Today": (75, 2, 10, "uint32"),
+    "E_Load_Total": (77, 2, 10, "uint32"),
+    # 3079-3082: PV4 Energy Today/Total - 0.1kWh
+    "Epv4_Today": (79, 2, 10, "uint32"),
+    "Epv4_Total": (81, 2, 10, "uint32"),
+    # 3083-3084: PV Energy Today - 0.1kWh
+    "Epv_Today": (83, 2, 10, "uint32"),
     # 3086: Derating Mode
     "DeratingMode": (86, 1, 1, "uint"),
     # 3087: ISO Resistance - 1kOhm

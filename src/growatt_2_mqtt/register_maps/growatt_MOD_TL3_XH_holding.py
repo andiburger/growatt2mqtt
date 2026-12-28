@@ -57,8 +57,8 @@ REG_HOLDING_MOD_TL3_XH_ADVANCED_SETTINGS_MAP = {
     # GROUP 2: Advanced Settings & Identification (3000-3124)
     # =================================================================
 
-    # 3000: Export Limit Failed Power Rate (0-100%)
-    "ExportLimitFailSafe": (0, 1, 1, "uint"),
+    # 3000: Export Limit Failed Power Rate (0.1%, 0-1000 -> 0.0-100.0%)
+    "ExportLimitFailSafe": (0, 1, 10, "uint"),
 
     # 3001-3015: Serial Number (ASCII, 30 chars/15 regs)
     # Note: Offset is relative to 3000 -> 1

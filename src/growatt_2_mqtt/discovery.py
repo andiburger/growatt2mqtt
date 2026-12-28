@@ -77,125 +77,249 @@ class HADiscoveryManager:
         # Generic fallback for unknown numbers
         return None, None, "measurement"
 
-    def publish_discovery(self, inverter_name, model, sensor_keys, is_settings=False):
+    def _guess_setting_properties(self, key):
         """
-        Publishes HA Auto-Discovery config. 
-        Differentiates between live sensors (read-only) and settings (read/write),
-        which are created as interactive switches or number sliders in Home Assistant.
+        Infers unit and device class for read-only holding register (diagnostic) sensors.
+        Omits state_class so ASCII/string and enum registers never trigger HA numeric errors.
+        :param key: Holding register name (e.g. 'SerialNumber', 'ExportLimitFailSafe')
+        :return: tuple (unit_of_measurement, device_class)
+        """
+        key_upper = key.upper()
+
+        if any(
+            x in key_upper
+            for x in [
+                "SERIAL",
+                "MODEL",
+                "VERSION",
+                "STANDARD",
+                "ADDRESS",
+                "TYPE",
+                "PRIORITY",
+                "MODE",
+                "YEAR",
+                "MONTH",
+                "DAY",
+                "HOUR",
+                "MINUTE",
+                "SECOND",
+                "ENABLE",
+                "ONOFF",
+                "AUTHORITY",
+                "CONTROL",
+                "PROTECTION",
+                "FACTOR",
+                "SLOPE",
+            ]
+        ) or key_upper.endswith(("STARTH", "STARTM", "ENDH", "ENDM")):
+            return None, None
+
+        if any(
+            x in key_upper
+            for x in ["RATE", "LIMIT", "SOC", "FAILSAFE", "DERATING", "FIXQ"]
+        ):
+            return "%", None
+        if "VOLT" in key_upper or key_upper.startswith("VPV"):
+            return "V", "voltage"
+        if "FREQ" in key_upper:
+            return "Hz", "frequency"
+        if "CURRENT" in key_upper:
+            return "A", "current"
+        if "REACTIVEPOWER" in key_upper:
+            return "var", None
+        if "APPARENTPOWER" in key_upper:
+            return "VA", None
+        if "POWER" in key_upper:
+            return "W", "power"
+
+        return None, None
+
+    def publish_discovery(
+        self, inverter_name, model, sensor_keys, is_settings=False, writable_keys=None
+    ):
+        """
+        Publishes HA Auto-Discovery config.
+        Differentiates between live sensors (read-only), writable holding registers
+        (switches or number inputs), and read-only holding registers (diagnostic sensors).
         :param inverter_name: Name of the inverter
         :param model: Model of the inverter
         :param sensor_keys: List of sensor keys to publish
-        :param is_settings: If True, creates interactive components (switches/sliders) for settings; otherwise, creates read-only sensors for live data.
+        :param is_settings: True for holding registers (/settings), False for live input registers
+        :param writable_keys: Optional collection of holding register names that support MQTT writes
         """
         # If set to offline, we just silently return (no logging)
         if self.ha_status != "online":
             return
-            
+
         # Prevent spamming the MQTT broker if already published
         cache_key = f"{inverter_name}_{'settings' if is_settings else 'live'}"
         if cache_key in self.published_components:
             return
-            
-        log.info(f"Publishing HA Auto-Discovery for '{inverter_name}' ({'Settings' if is_settings else 'Live Data'})...")
+
+        log.info(
+            f"Publishing HA Auto-Discovery for '{inverter_name}' ({'Settings' if is_settings else 'Live Data'})..."
+        )
         safe_name = inverter_name.replace(" ", "_").lower()
-        
+
         # Device information to group all sensors under one device in HA
         device_info = {
             "identifiers": [f"growatt_{safe_name}"],
             "name": f"Growatt {inverter_name}",
             "manufacturer": "Growatt",
-            "model": model
+            "model": model,
         }
-        
+
+        writable_set = set(writable_keys) if writable_keys is not None else set()
         count = 0
         for key in sensor_keys:
             payload = {}
-            component = "sensor"  # Default to read-only sensor
-            
+            component = "sensor"
+            object_id = key.lower()
+
             # ==========================================
-            # CASE 1: HOLDING REGISTERS (WRITABLE)
+            # CASE 1: HOLDING REGISTERS (SETTINGS)
             # ==========================================
             if is_settings:
                 state_topic = f"{self.base_topic}/settings"
-                
-                # A: Is it a switch? (e.g., "ACChargeEnable" or "OnOff")
-                if any(x in key.upper() for x in ["ENABLE", "ONOFF"]):
+                is_writable = key in writable_set
+
+                # A: Writable switch (e.g., "ACChargeEnable", "OnOff", "ControlAuthority")
+                if is_writable and any(
+                    x in key.upper() for x in ["ENABLE", "ONOFF", "AUTHORITY"]
+                ):
                     component = "switch"
-                    
+                    # Remove any stale 'number' entity from older versions
+                    self.mqtt.publish(
+                        f"homeassistant/number/{safe_name}/{object_id}/config",
+                        "",
+                        retain=True,
+                    )
+
                     # HA expects ON/OFF states for switches, but Modbus uses 1/0
                     val_template = f"{{% if value_json.{key} == 1 %}}ON{{% else %}}OFF{{% endif %}}"
-                    
+
                     payload = {
                         "name": f"{inverter_name} {key}",
-                        "unique_id": f"growatt_{safe_name}_{key.lower()}",
+                        "unique_id": f"growatt_{safe_name}_{object_id}",
                         "state_topic": state_topic,
                         "value_template": val_template,
-                        # The topic where HA sends the command
                         "command_topic": f"{self.base_topic}/set",
-                        # Translate HA's "ON/OFF" back into our custom JSON command format
                         "command_template": f'{{"command": "{key}", "value": {{% if value == "ON" %}}1{{% else %}}0{{% endif %}} }}',
-                        "device": device_info
+                        "device": device_info,
                     }
-                
-                # B: Is it a number / slider? (e.g., Power limits or percentages)
-                else:
+
+                # B: Writable number control (e.g., battery power limits, export rates)
+                elif is_writable:
                     component = "number"
                     val_template = f"{{{{ value_json.{key} }}}}"
-                    
+
                     payload = {
                         "name": f"{inverter_name} {key}",
-                        "unique_id": f"growatt_{safe_name}_{key.lower()}",
+                        "unique_id": f"growatt_{safe_name}_{object_id}",
                         "state_topic": state_topic,
                         "value_template": val_template,
                         "command_topic": f"{self.base_topic}/set",
-                        # Send the new slider value as a JSON command
                         "command_template": f'{{"command": "{key}", "value": {{{{ value }}}} }}',
-                        "device": device_info
+                        "device": device_info,
                     }
-                    
-                    # Set smart limits for specific sliders to prevent invalid Modbus writes
-                    if "Rate" in key or "Limit" in key:
+
+                    # Explicit ranges for writable registers so HA never defaults to an invalid 0-100 range
+                    if key in (
+                        "RemoteChargeDischargePower",
+                        "ExportLimitationPowerRate",
+                    ):
+                        payload["min"] = -100
+                        payload["max"] = 100
+                        payload["unit_of_measurement"] = "%"
+                    elif key == "RemotePowerControlChargingTime":
+                        payload["min"] = 0
+                        payload["max"] = 1440
+                        payload["unit_of_measurement"] = "min"
+                        payload["mode"] = "box"
+                    elif any(x in key for x in ("Rate", "Limit", "SOC")):
                         payload["min"] = 0
                         payload["max"] = 100
-                    elif "Time" in key or "Hour" in key:
+                        payload["unit_of_measurement"] = "%"
+                    elif "Hour" in key or key.endswith(("StartH", "EndH")):
                         payload["min"] = 0
                         payload["max"] = 23
-                    elif "Min" in key:
+                    elif "Minute" in key or key.endswith(("Min", "StartM", "EndM")):
                         payload["min"] = 0
                         payload["max"] = 59
-            
+                    else:
+                        payload["min"] = 0
+                        payload["max"] = 65535
+                        payload["mode"] = "box"
+
+                # C: Read-only holding register (e.g., SerialNumber, GridStandard, ExportLimitFailSafe)
+                else:
+                    component = "sensor"
+                    object_id = f"setting_{key.lower()}"
+
+                    # Clean up stale interactive 'number' / 'switch' discovery configs from older versions
+                    self.mqtt.publish(
+                        f"homeassistant/number/{safe_name}/{key.lower()}/config",
+                        "",
+                        retain=True,
+                    )
+                    if any(x in key.upper() for x in ["ENABLE", "ONOFF"]):
+                        self.mqtt.publish(
+                            f"homeassistant/switch/{safe_name}/{key.lower()}/config",
+                            "",
+                            retain=True,
+                        )
+
+                    unit, dev_class = self._guess_setting_properties(key)
+                    payload = {
+                        "name": f"{inverter_name} {key}",
+                        "unique_id": f"growatt_{safe_name}_{object_id}",
+                        "state_topic": state_topic,
+                        "value_template": f"{{{{ value_json.{key} }}}}",
+                        "entity_category": "diagnostic",
+                        "device": device_info,
+                    }
+                    if unit:
+                        payload["unit_of_measurement"] = unit
+                    if dev_class:
+                        payload["device_class"] = dev_class
+
             # ==========================================
-            # CASE 2: INPUT REGISTERS (READ-ONLY)
+            # CASE 2: INPUT REGISTERS (READ-ONLY LIVE DATA)
             # ==========================================
             else:
                 component = "sensor"
                 state_topic = self.base_topic
                 val_template = f"{{{{ value_json.fields.{key} }}}}"
-                
+
                 # Guess units and HA classes based on the sensor name
                 unit, dev_class, state_class = self._guess_sensor_properties(key)
-                
+
                 payload = {
                     "name": f"{inverter_name} {key}",
-                    "unique_id": f"growatt_{safe_name}_{key.lower()}",
+                    "unique_id": f"growatt_{safe_name}_{object_id}",
                     "state_topic": state_topic,
                     "value_template": val_template,
-                    "device": device_info
+                    "device": device_info,
                 }
-                
+
                 # Only append attributes if they were successfully guessed
-                if unit: payload["unit_of_measurement"] = unit
-                if dev_class: payload["device_class"] = dev_class
-                if state_class: payload["state_class"] = state_class
+                if unit:
+                    payload["unit_of_measurement"] = unit
+                if dev_class:
+                    payload["device_class"] = dev_class
+                if state_class:
+                    payload["state_class"] = state_class
 
             # ==========================================
             # PUBLISH TO HOME ASSISTANT
             # ==========================================
             # --- Tell Home Assistant to monitor our LWT topic ---
             payload["availability_topic"] = f"{self.base_topic}/availability"
-            config_topic = f"homeassistant/{component}/{safe_name}/{key.lower()}/config"
+            config_topic = f"homeassistant/{component}/{safe_name}/{object_id}/config"
             self.mqtt.publish(config_topic, json.dumps(payload), retain=True)
             count += 1
-            
+
         self.published_components.add(cache_key)
-        log.info(f"Successfully published {count} discovery {component}s for '{inverter_name}'.")
+        log.info(
+            f"Successfully published {count} discovery entities for '{inverter_name}'."
+        )
