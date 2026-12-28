@@ -95,122 +95,118 @@ REG_INPUT_MIX_MAP = {
 REG_INPUT_MIX_H_MAP = {
     
     # =================================================================
-    # GROUP 2: Storage / Hybrid Data (1000-1124)
+    # GROUP 2: Storage / Hybrid Data (1000-1124, offsets relative to 1000)
     # =================================================================
     
     # 1000: System Work Mode
     # 0:Waiting, 1:SelfTest, 3:Fault, 4:Flash, 5:PV+Bat, 6:BatOnly, 7:PVOnly, 8:BatOffline
-    "SystemWorkMode": (1000, 1, 1, "uint"),
+    "SystemWorkMode": (0, 1, 1, "uint"),
 
     # 1001-1008: System Fault Words (Bitmasks)
-    "SysFaultWord0": (1001, 1, 1, "uint"),
-    "SysFaultWord1": (1002, 1, 1, "uint"),
+    "SysFaultWord0": (1, 1, 1, "uint"),
+    "SysFaultWord1": (2, 1, 1, "uint"),
     # ... (1003-1008 skipped for brevity, add if needed)
 
     # 1009-1010: Discharge Power - 0.1W
-    "Pdischarge": (1009, 2, 10, "uint32"),
+    "Pdischarge": (9, 2, 10, "uint32"),
 
     # 1011-1012: Charge Power - 0.1W
-    "Pcharge": (1011, 2, 10, "uint32"),
+    "Pcharge": (11, 2, 10, "uint32"),
 
     # 1013: Battery Voltage - 0.1V
-    "Vbat": (1013, 1, 10, "uint"),
+    "Vbat": (13, 1, 10, "uint"),
 
     # 1014: SOC (State of Charge) - 1%
-    "SOC": (1014, 1, 1, "uint"),
+    "SOC": (14, 1, 1, "uint"),
 
     # --- Power to User (Load) ---
     # 1015-1016: Power to User R - 0.1W
-    "P_ToUser_R": (1015, 2, 10, "uint32"),
+    "P_ToUser_R": (15, 2, 10, "uint32"),
     # ... S and T phases skipped ...
     # 1021-1022: Power to User Total - 0.1W
-    "P_ToUser_Total": (1021, 2, 10, "uint32"),
+    "P_ToUser_Total": (21, 2, 10, "uint32"),
 
     # --- Power to Grid (Export) ---
     # 1023-1024: Power to Grid R - 0.1W
-    "P_ToGrid_R": (1023, 2, 10, "uint32"),
+    "P_ToGrid_R": (23, 2, 10, "uint32"),
     # ... S and T phases skipped ...
     # 1029-1030: Power to Grid Total - 0.1W
-    "P_ToGrid_Total": (1029, 2, 10, "uint32"),
+    "P_ToGrid_Total": (29, 2, 10, "uint32"),
 
     # --- Local Load Power (Consumption) ---
     # 1031-1032: Local Load R - 0.1W
-    "P_LocalLoad_R": (1031, 2, 10, "uint32"),
+    "P_LocalLoad_R": (31, 2, 10, "uint32"),
     # ... S and T phases skipped ...
     # 1037-1038: Local Load Total - 0.1W
-    "P_LocalLoad_Total": (1037, 2, 10, "uint32"),
+    "P_LocalLoad_Total": (37, 2, 10, "uint32"),
 
     # 1040: Battery Temperature - 0.1C
-    "TempBattery": (1040, 1, 10, "uint"),
+    "TempBattery": (40, 1, 10, "uint"),
 
     # --- Energy Statistics (Storage) ---
     # 1044-1045: Energy To User Today - 0.1kWh
-    "E_ToUser_Today": (1044, 2, 10, "uint32"),
+    "E_ToUser_Today": (44, 2, 10, "uint32"),
     # 1046-1047: Energy To User Total - 0.1kWh
-    "E_ToUser_Total": (1046, 2, 10, "uint32"),
+    "E_ToUser_Total": (46, 2, 10, "uint32"),
 
     # 1048-1049: Energy To Grid Today - 0.1kWh
-    "E_ToGrid_Today": (1048, 2, 10, "uint32"),
+    "E_ToGrid_Today": (48, 2, 10, "uint32"),
     # 1050-1051: Energy To Grid Total - 0.1kWh
-    "E_ToGrid_Total": (1050, 2, 10, "uint32"),
+    "E_ToGrid_Total": (50, 2, 10, "uint32"),
 
     # 1052-1053: Discharge Energy Today - 0.1kWh
-    "E_Discharge_Today": (1052, 2, 10, "uint32"),
+    "E_Discharge_Today": (52, 2, 10, "uint32"),
     # 1054-1055: Discharge Energy Total - 0.1kWh
-    "E_Discharge_Total": (1054, 2, 10, "uint32"),
+    "E_Discharge_Total": (54, 2, 10, "uint32"),
 
     # 1056-1057: Charge Energy Today - 0.1kWh
-    "E_Charge_Today": (1056, 2, 10, "uint32"),
+    "E_Charge_Today": (56, 2, 10, "uint32"),
     # 1058-1059: Charge Energy Total - 0.1kWh
-    "E_Charge_Total": (1058, 2, 10, "uint32"),
+    "E_Charge_Total": (58, 2, 10, "uint32"),
 
     # 1060-1061: Local Load Energy Today - 0.1kWh
-    "E_LocalLoad_Today": (1060, 2, 10, "uint32"),
+    "E_LocalLoad_Today": (60, 2, 10, "uint32"),
     # 1062-1063: Local Load Energy Total - 0.1kWh
-    "E_LocalLoad_Total": (1062, 2, 10, "uint32"),
+    "E_LocalLoad_Total": (62, 2, 10, "uint32"),
 
     # --- UPS / EPS Information (1067-1081) ---
     # 1067: EPS Frequency - 0.01Hz
-    "EPS_Fac": (1067, 1, 100, "uint"),
+    "EPS_Fac": (67, 1, 100, "uint"),
     
     # 1068: EPS Voltage R - 0.1V
-    "EPS_Vac1": (1068, 1, 10, "uint"),
+    "EPS_Vac1": (68, 1, 10, "uint"),
     # 1069: EPS Current R - 0.1A
-    "EPS_Iac1": (1069, 1, 10, "uint"),
+    "EPS_Iac1": (69, 1, 10, "uint"),
     # 1070-1071: EPS Power R - 0.1VA
-    "EPS_Pac1": (1070, 2, 10, "uint32"),
+    "EPS_Pac1": (70, 2, 10, "uint32"),
 
     # 1080: Load Percent - 1%
-    "EPS_LoadPercent": (1080, 1, 1, "uint"),
+    "EPS_LoadPercent": (80, 1, 1, "uint"),
 
     # --- BMS Information (1082-1123) ---
     # 1083: BMS Status
-    "BMS_Status": (1083, 1, 1, "uint"),
+    "BMS_Status": (83, 1, 1, "uint"),
     
     # 1085: BMS Error Code
-    "BMS_Error": (1085, 1, 1, "uint"),
+    "BMS_Error": (85, 1, 1, "uint"),
     
     # 1086: BMS SOC - 1% (Redundant but from BMS directly)
-    "BMS_SOC": (1086, 1, 1, "uint"),
+    "BMS_SOC": (86, 1, 1, "uint"),
     
     # 1087: BMS Voltage - 0.01V (Note scale!)
-    "BMS_Vbat": (1087, 1, 100, "uint"),
+    "BMS_Vbat": (87, 1, 100, "uint"),
     
     # 1088: BMS Current - 0.01A (Note scale!)
-    "BMS_Ibat": (1088, 1, 100, "int"),
+    "BMS_Ibat": (88, 1, 100, "int"),
 
     # 1089: BMS Temperature - 0.1C
-    "BMS_Temp": (1089, 1, 10, "uint"),
+    "BMS_Temp": (89, 1, 10, "uint"),
 
     # 1096: BMS SOH - 1%
-    "BMS_SOH": (1096, 1, 1, "uint"),
+    "BMS_SOH": (96, 1, 1, "uint"),
 
     # 1108: Max Cell Voltage - 0.001V
-    "BMS_MaxCellVolt": (1108, 1, 1000, "uint"),
+    "BMS_MaxCellVolt": (108, 1, 1000, "uint"),
     # 1109: Min Cell Voltage - 0.001V
-    "BMS_MinCellVolt": (1109, 1, 1000, "uint"),
-
-    # 1124: AC Charge Energy Today H (starts here) - 0.1kWh
-    # Note: This often spans to 1125, careful with block reading boundaries.
-    "E_ACCharge_Today": (1124, 2, 10, "uint32"),
+    "BMS_MinCellVolt": (109, 1, 1000, "uint"),
 }

@@ -61,49 +61,49 @@ REG_METER_EASTRON_MAP = {
     # --- Energy (kWh) ---
     "ImportActiveEnergy": (72, 2, 1, "float"),
     "ExportActiveEnergy": (74, 2, 1, "float"),
-    "TotalActiveEnergy": (342, 2, 1, "float"), # Import + Export
+}
+
+# Eastron SDM630 Extended Energy Block (Base Address 342)
+REG_METER_EASTRON_EXT_MAP = {
+    "TotalActiveEnergy": (0, 2, 1, "float"),  # 342-343: Import + Export
 }
 
 
 # =================================================================
 # MAP 2: Chint DTSU666 (Alternative Meter)
-# Addresses are hex 0x2000 = 8192 decimal
+# Block 1 Base Address: 0x2000 = 8192 decimal (offsets relative to 8192)
 # =================================================================
 REG_METER_CHINT_MAP = {
-    # --- Voltage ---
-    "Voltage_L1": (8192, 2, 1, "float"), # 0x2000
-    "Voltage_L2": (8194, 2, 1, "float"), # 0x2002
-    "Voltage_L3": (8196, 2, 1, "float"), # 0x2004
+    # --- Voltage (8192-8197) ---
+    "Voltage_L1": (0, 2, 1, "float"),  # 0x2000
+    "Voltage_L2": (2, 2, 1, "float"),  # 0x2002
+    "Voltage_L3": (4, 2, 1, "float"),  # 0x2004
 
-    # --- Current ---
-    "Current_L1": (8202, 2, 1, "float"), # 0x200A
-    "Current_L2": (8204, 2, 1, "float"), # 0x200C
-    "Current_L3": (8206, 2, 1, "float"), # 0x200E
+    # --- Current (8202-8207) ---
+    "Current_L1": (10, 2, 1, "float"),  # 0x200A
+    "Current_L2": (12, 2, 1, "float"),  # 0x200C
+    "Current_L3": (14, 2, 1, "float"),  # 0x200E
 
-    # --- Active Power (Watt) ---
-    # Note: Chint often uses Pt = Total Active Power at 0x2012 ??
-    # Individual phases might be at different offsets depending on specific DTSU version.
-    # Common mapping for DTSU666-H (Huawei version differs, check specific manual!)
-    
-    # Standard Modbus DTSU666 often:
-    "Power_L1": (8214, 2, 1, "float"), # 0x2016
-    "Power_L2": (8216, 2, 1, "float"), # 0x2018
-    "Power_L3": (8218, 2, 1, "float"), # 0x201A
-    
-    "TotalActivePower": (8212, 2, 1, "float"), # 0x2014
+    # --- Active Power (Watt) (8212-8219) ---
+    "TotalActivePower": (20, 2, 1, "float"),  # 0x2014
+    "Power_L1": (22, 2, 1, "float"),  # 0x2016
+    "Power_L2": (24, 2, 1, "float"),  # 0x2018
+    "Power_L3": (26, 2, 1, "float"),  # 0x201A
 
-    # --- Reactive Power ---
-    "TotalReactivePower": (8220, 2, 1, "float"), # 0x201C
-    
-    # --- Power Factor ---
-    "TotalPowerFactor": (8228, 2, 1, "float"), # 0x2024
+    # --- Reactive Power (8220-8221) ---
+    "TotalReactivePower": (28, 2, 1, "float"),  # 0x201C
 
-    # --- Frequency ---
-    "Frequency": (8230, 2, 1, "float"), # 0x2026
+    # --- Power Factor (8228-8229) ---
+    "TotalPowerFactor": (36, 2, 1, "float"),  # 0x2024
 
-    # --- Energy (kWh) ---
-    # Active Energy Import (Imp)
-    "ImportActiveEnergy": (16384, 2, 1, "float"), # 0x4000
-    # Active Energy Export (Exp)
-    "ExportActiveEnergy": (16394, 2, 1, "float"), # 0x400A
+    # --- Frequency (8230-8231) ---
+    "Frequency": (38, 2, 1, "float"),  # 0x2026
+}
+
+# Block 2 Base Address: 0x4000 = 16384 decimal (offsets relative to 16384)
+REG_METER_CHINT_ENERGY_MAP = {
+    # Active Energy Import (Imp) (16384-16385)
+    "ImportActiveEnergy": (0, 2, 1, "float"),  # 0x4000
+    # Active Energy Export (Exp) (16394-16395)
+    "ExportActiveEnergy": (10, 2, 1, "float"),  # 0x400A
 }

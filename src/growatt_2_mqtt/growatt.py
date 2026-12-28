@@ -133,10 +133,18 @@ except ImportError:
 # 7. Smart Meter Input Registers (EASTRON, CHINT)
 try:
     from .register_maps.growatt_meter_input import REG_METER_EASTRON_MAP as MAP_EASTRON
+    from .register_maps.growatt_meter_input import (
+        REG_METER_EASTRON_EXT_MAP as MAP_EASTRON_EXT,
+    )
     from .register_maps.growatt_meter_input import REG_METER_CHINT_MAP as MAP_CHINT
+    from .register_maps.growatt_meter_input import (
+        REG_METER_CHINT_ENERGY_MAP as MAP_CHINT_ENERGY,
+    )
 except ImportError:
     MAP_EASTRON = {}
+    MAP_EASTRON_EXT = {}
     MAP_CHINT = {}
+    MAP_CHINT_ENERGY = {}
     logging.warning(
         "Could not import growatt_meter_input. Smart Meter functionality might be limited."
     )
@@ -425,9 +433,9 @@ class Growatt:
             if block1:
                 data.update(block1)
 
-            # Block 2: 125-224 (Advanced settings)
+            # Block 2: 125-249 (Advanced settings)
             block2 = self._read_block(
-                125, 100, REG_HOLDING_MAX_MAP_EXTENDED, is_input_reg=False
+                125, 125, REG_HOLDING_MAX_MAP_EXTENDED, is_input_reg=False
             )
             if block2:
                 data.update(block2)
@@ -649,15 +657,23 @@ class Growatt:
             return results
 
         for name, (offset, length, scale, dtype) in reg_map.items():
+            # Support both 0-based block-relative offsets and absolute addresses >= base_index
+            effective_offset = offset
+            if (
+                effective_offset + length > len(row.registers)
+                and base_index > 0
+                and effective_offset >= base_index
+            ):
+                effective_offset = effective_offset - base_index
+
             # Safety check: Is the defined register inside the read block?
-            # Note: offset in map is relative to base_index
-            if offset + length > len(row.registers):
+            if effective_offset + length > len(row.registers):
                 self.log.error(
                     f"Register {name} (offset {offset}, length {length}) out of range in read block."
                 )
                 continue
             # Extract specific registers for this value
-            regs = row.registers[offset : offset + length]
+            regs = row.registers[effective_offset : effective_offset + length]
             val = 0
             # --- Type Conversion ---
             if dtype == "ascii":
@@ -930,27 +946,35 @@ class Growatt:
                 data.update(block3)
         # --- Logic for Smart Meters EASTRON / CHINT ---
         elif self.model == "EASTRON" and MAP_EASTRON:
-            # Block 1: Meter Data (0-49)
-            block1 = self._read_block(0, 50, MAP_EASTRON, is_input_reg=True)
+            # Block 1: Meter Data (0-75)
+            block1 = self._read_block(0, 76, MAP_EASTRON, is_input_reg=True)
             if self.is_sleeping:
-                # inverter is likely in night mode/offline, return minimal data to avoid errors
                 return {
                     "InverterStatus": 0,  # 0 = Waiting / Offline
                     "StatusText": "Offline/Sleeping",
                 }
             if block1:
                 data.update(block1)
+            if MAP_EASTRON_EXT:
+                block2 = self._read_block(342, 2, MAP_EASTRON_EXT, is_input_reg=True)
+                if block2:
+                    data.update(block2)
         elif self.model == "CHINT" and MAP_CHINT:
-            # Block 1: Meter Data (0-49)
-            block1 = self._read_block(0, 50, MAP_CHINT, is_input_reg=True)
+            # Block 1: Meter Live Data (8192-8231)
+            block1 = self._read_block(8192, 40, MAP_CHINT, is_input_reg=True)
             if self.is_sleeping:
-                # inverter is likely in night mode/offline, return minimal data to avoid errors
                 return {
                     "InverterStatus": 0,  # 0 = Waiting / Offline
                     "StatusText": "Offline/Sleeping",
                 }
             if block1:
                 data.update(block1)
+            if MAP_CHINT_ENERGY:
+                block2 = self._read_block(
+                    16384, 12, MAP_CHINT_ENERGY, is_input_reg=True
+                )
+                if block2:
+                    data.update(block2)
         # --- Logic for MOD TL3-XH Series ---
         elif self.model == "MOD-XH" and MAP_MOD_TL3_XH:
             # Block 1: MOD TL3-XH Data (3000-3124)

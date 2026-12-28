@@ -138,59 +138,60 @@ REG_INPUT_125_MAP = {
 
     # =================================================================
     # GROUP 2: PID, String Monitor & Extended Data (Registers 125-249)
+    # Note: Offsets below are relative to base address 125.
     # =================================================================
     
     # --- PID Information (125-141) ---
-    # 125: PID PV1+ Voltage - 0.1V
-    "PID_Vpv1": (125, 1, 10, "uint"),
-    # 126: PID PV1+ Current - 0.1mA (Signed: -10 to 10mA)
-    "PID_Ipv1": (126, 1, 10, "int"), 
+    # 125 (Offset 0): PID PV1+ Voltage - 0.1V
+    "PID_Vpv1": (0, 1, 10, "uint"),
+    # 126 (Offset 1): PID PV1+ Current - 0.1mA (Signed: -10 to 10mA)
+    "PID_Ipv1": (1, 1, 10, "int"), 
     
     # ... (PID PV2-PV8 follows pattern +2 offset)
 
-    # 141: PID Status (0-3)
+    # 141 (Offset 16): PID Status (0-3)
     # Bit0-7: Status (1:Wait, 2:Normal, 3:Fault)
-    "PID_Status": (141, 1, 1, "uint"),
+    "PID_Status": (16, 1, 1, "uint"),
 
     # --- String Monitoring (142-173) ---
     # Note: These are individual strings, not MPPTs.
     
-    # 142: String 1 Voltage - 0.1V
-    "V_String1": (142, 1, 10, "uint"),
-    # 143: String 1 Current - 0.1A (Signed: -15 to 15A)
-    "I_String1": (143, 1, 10, "int"),
+    # 142 (Offset 17): String 1 Voltage - 0.1V
+    "V_String1": (17, 1, 10, "uint"),
+    # 143 (Offset 18): String 1 Current - 0.1A (Signed: -15 to 15A)
+    "I_String1": (18, 1, 10, "int"),
     
-    "V_String2": (144, 1, 10, "uint"),
-    "I_String2": (145, 1, 10, "int"),
+    "V_String2": (19, 1, 10, "uint"),
+    "I_String2": (20, 1, 10, "int"),
     
-    "V_String3": (146, 1, 10, "uint"),
-    "I_String3": (147, 1, 10, "int"),
+    "V_String3": (21, 1, 10, "uint"),
+    "I_String3": (22, 1, 10, "int"),
     
-    "V_String4": (148, 1, 10, "uint"),
-    "I_String4": (149, 1, 10, "int"),
+    "V_String4": (23, 1, 10, "uint"),
+    "I_String4": (24, 1, 10, "int"),
     
-    # ... continues up to String 16 (Register 173) ...
+    # ... continues up to String 16 (Register 173 / Offset 48) ...
     
-    # 174: String Unmatch Status (Bitmask for Strings 1-16)
-    "StringUnmatch": (174, 1, 1, "uint"),
+    # 174 (Offset 49): String Unmatch Status (Bitmask for Strings 1-16)
+    "StringUnmatch": (49, 1, 1, "uint"),
     
-    # 177: PID Fault Code (Bitmask)
+    # 177 (Offset 52): PID Fault Code (Bitmask)
     # Bit0: OverVolt, Bit1: ISO Fault, Bit2: Bus Volt Abnormal
-    "PID_FaultCode": (177, 1, 1, "uint"),
+    "PID_FaultCode": (52, 1, 1, "uint"),
 
     # --- Extended Power & Debug (182+) ---
     
-    # 230-231: Output Apparent Power (Sac) - 0.1VA
-    "Sac": (230, 2, 10, "uint32"),
+    # 230-231 (Offset 105): Output Apparent Power (Sac) - 0.1VA
+    "Sac": (105, 2, 10, "uint32"),
 
-    # 232-233: Real Output Reactive Power - 0.1Var
+    # 232-233 (Offset 107): Real Output Reactive Power - 0.1Var
     # (Often signed int32, as reactive power can be negative)
-    "Qac_Real": (232, 2, 10, "int32"),
+    "Qac_Real": (107, 2, 10, "int32"),
 
-    # 236-237: Reactive Power Generation Total - 0.1kVarh
-    "E_Reactive_Total": (236, 2, 10, "uint32"),
+    # 236-237 (Offset 111): Reactive Power Generation Total - 0.1kVarh
+    "E_Reactive_Total": (111, 2, 10, "uint32"),
 
-    # 238: AFCI Status (Arc Fault Circuit Interrupter)
+    # 238 (Offset 113): AFCI Status (Arc Fault Circuit Interrupter)
     # 0:Waiting, 1:SelfCheck, 2:Detecting, 3:Fault
-    "AFCI_Status": (238, 1, 1, "uint"),
+    "AFCI_Status": (113, 1, 1, "uint"),
 }

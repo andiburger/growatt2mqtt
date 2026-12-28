@@ -137,133 +137,133 @@ REG_INPUT_MAX_MAP = {
 
 REG_INPUT_MAX_STRING_MAP = {
     # =================================================================
-    # GROUP 2: String Monitor 1-16 & PID 1-8 (125-249)
+    # GROUP 2: String Monitor 1-16 & PID 1-8 (125-249, offsets relative to 125)
     # =================================================================
     
     # --- PID Data PV1-PV8 ---
-    # PV1
-    "PID_Vpv1": (125, 1, 10, "uint"),
-    "PID_Ipv1": (126, 1, 10, "int"),
-    # PV2
-    "PID_Vpv2": (127, 1, 10, "uint"),
-    "PID_Ipv2": (128, 1, 10, "int"),
+    # PV1 (125-126)
+    "PID_Vpv1": (0, 1, 10, "uint"),
+    "PID_Ipv1": (1, 1, 10, "int"),
+    # PV2 (127-128)
+    "PID_Vpv2": (2, 1, 10, "uint"),
+    "PID_Ipv2": (3, 1, 10, "int"),
     # ... (Pattern repeats for PV3-PV8)
-    # PV8
-    "PID_Vpv8": (139, 1, 10, "uint"),
-    "PID_Ipv8": (140, 1, 10, "int"),
+    # PV8 (139-140)
+    "PID_Vpv8": (14, 1, 10, "uint"),
+    "PID_Ipv8": (15, 1, 10, "int"),
     
-    "PID_Status": (141, 1, 1, "uint"),
+    "PID_Status": (16, 1, 1, "uint"),
 
-    # --- String Monitor (String 1 - 16) ---
+    # --- String Monitor (String 1 - 16) (142-173) ---
     # Note: Strings are distinct from MPPTs (PVx)
-    "V_String1": (142, 1, 10, "uint"),
-    "I_String1": (143, 1, 10, "int"),
-    "V_String2": (144, 1, 10, "uint"),
-    "I_String2": (145, 1, 10, "int"),
+    "V_String1": (17, 1, 10, "uint"),
+    "I_String1": (18, 1, 10, "int"),
+    "V_String2": (19, 1, 10, "uint"),
+    "I_String2": (20, 1, 10, "int"),
     # ...
-    "V_String16": (172, 1, 10, "uint"),
-    "I_String16": (173, 1, 10, "int"),
+    "V_String16": (47, 1, 10, "uint"),
+    "I_String16": (48, 1, 10, "int"),
 
-    "StringUnmatch_1_16": (174, 1, 1, "uint"),
-    "StringCurrentUnbal_1_16": (175, 1, 1, "uint"),
-    "StringDisconnect_1_16": (176, 1, 1, "uint"),
-    "PID_FaultCode": (177, 1, 1, "uint"),
+    "StringUnmatch_1_16": (49, 1, 1, "uint"),
+    "StringCurrentUnbal_1_16": (50, 1, 1, "uint"),
+    "StringDisconnect_1_16": (51, 1, 1, "uint"),
+    "PID_FaultCode": (52, 1, 1, "uint"),
     
     # 230: Output Apparent Power
-    "Sac": (230, 2, 10, "uint32"),
-    "Qac_Real": (232, 2, 10, "int32"),
-    "AFCI_Status": (238, 1, 1, "uint"),
+    "Sac": (105, 2, 10, "uint32"),
+    "Qac_Real": (107, 2, 10, "int32"),
+    "AFCI_Status": (113, 1, 1, "uint"),
 }
 
 REG_INPUT_MAX_DATA_MAP = {
 
     # =================================================================
-    # GROUP 3: Extended MAX Data (PV9-PV16, String 17-32) (875-999)
+    # GROUP 3: Extended MAX Data (PV9-PV16, String 17-32) (875-999, offsets relative to 875)
     # =================================================================
     
     # --- PV9 to PV16 Data (Voltage, Current, Power) ---
-    # PV9
-    "Vpv9": (875, 1, 10, "uint"),
-    "Ipv9": (876, 1, 10, "uint"),
-    "Ppv9": (877, 2, 10, "uint32"),
+    # PV9 (875-878)
+    "Vpv9": (0, 1, 10, "uint"),
+    "Ipv9": (1, 1, 10, "uint"),
+    "Ppv9": (2, 2, 10, "uint32"),
     # PV10
-    "Vpv10": (879, 1, 10, "uint"),
-    "Ipv10": (880, 1, 10, "uint"),
-    "Ppv10": (881, 2, 10, "uint32"),
+    "Vpv10": (4, 1, 10, "uint"),
+    "Ipv10": (5, 1, 10, "uint"),
+    "Ppv10": (6, 2, 10, "uint32"),
     # PV11
-    "Vpv11": (883, 1, 10, "uint"),
-    "Ipv11": (884, 1, 10, "uint"),
-    "Ppv11": (885, 2, 10, "uint32"),
+    "Vpv11": (8, 1, 10, "uint"),
+    "Ipv11": (9, 1, 10, "uint"),
+    "Ppv11": (10, 2, 10, "uint32"),
     # PV12
-    "Vpv12": (887, 1, 10, "uint"),
-    "Ipv12": (888, 1, 10, "uint"),
-    "Ppv12": (889, 2, 10, "uint32"),
+    "Vpv12": (12, 1, 10, "uint"),
+    "Ipv12": (13, 1, 10, "uint"),
+    "Ppv12": (14, 2, 10, "uint32"),
     # PV13
-    "Vpv13": (891, 1, 10, "uint"),
-    "Ipv13": (892, 1, 10, "uint"),
-    "Ppv13": (893, 2, 10, "uint32"),
+    "Vpv13": (16, 1, 10, "uint"),
+    "Ipv13": (17, 1, 10, "uint"),
+    "Ppv13": (18, 2, 10, "uint32"),
     # PV14
-    "Vpv14": (895, 1, 10, "uint"),
-    "Ipv14": (896, 1, 10, "uint"),
-    "Ppv14": (897, 2, 10, "uint32"),
+    "Vpv14": (20, 1, 10, "uint"),
+    "Ipv14": (21, 1, 10, "uint"),
+    "Ppv14": (22, 2, 10, "uint32"),
     # PV15
-    "Vpv15": (899, 1, 10, "uint"),
-    "Ipv15": (900, 1, 10, "uint"),
-    "Ppv15": (901, 2, 10, "uint32"),
+    "Vpv15": (24, 1, 10, "uint"),
+    "Ipv15": (25, 1, 10, "uint"),
+    "Ppv15": (26, 2, 10, "uint32"),
     # PV16
-    "Vpv16": (903, 1, 10, "uint"),
-    "Ipv16": (904, 1, 10, "uint"),
-    "Ppv16": (905, 2, 10, "uint32"),
+    "Vpv16": (28, 1, 10, "uint"),
+    "Ipv16": (29, 1, 10, "uint"),
+    "Ppv16": (30, 2, 10, "uint32"),
 
-    # --- PV9 to PV16 Energy Statistics (starts at 907) ---
+    # --- PV9 to PV16 Energy Statistics (starts at 907 / offset 32) ---
     # PV9
-    "Epv9_Today": (907, 2, 10, "uint32"),
-    "Epv9_Total": (909, 2, 10, "uint32"),
+    "Epv9_Today": (32, 2, 10, "uint32"),
+    "Epv9_Total": (34, 2, 10, "uint32"),
     # PV10
-    "Epv10_Today": (911, 2, 10, "uint32"),
-    "Epv10_Total": (913, 2, 10, "uint32"),
+    "Epv10_Today": (36, 2, 10, "uint32"),
+    "Epv10_Total": (38, 2, 10, "uint32"),
     # PV11
-    "Epv11_Today": (915, 2, 10, "uint32"),
-    "Epv11_Total": (917, 2, 10, "uint32"),
+    "Epv11_Today": (40, 2, 10, "uint32"),
+    "Epv11_Total": (42, 2, 10, "uint32"),
     # PV12
-    "Epv12_Today": (919, 2, 10, "uint32"),
-    "Epv12_Total": (921, 2, 10, "uint32"),
+    "Epv12_Today": (44, 2, 10, "uint32"),
+    "Epv12_Total": (46, 2, 10, "uint32"),
     # PV13
-    "Epv13_Today": (923, 2, 10, "uint32"),
-    "Epv13_Total": (925, 2, 10, "uint32"),
+    "Epv13_Today": (48, 2, 10, "uint32"),
+    "Epv13_Total": (50, 2, 10, "uint32"),
     # PV14
-    "Epv14_Today": (927, 2, 10, "uint32"),
-    "Epv14_Total": (929, 2, 10, "uint32"),
+    "Epv14_Today": (52, 2, 10, "uint32"),
+    "Epv14_Total": (54, 2, 10, "uint32"),
     # PV15
-    "Epv15_Today": (931, 2, 10, "uint32"),
-    "Epv15_Total": (933, 2, 10, "uint32"),
+    "Epv15_Today": (56, 2, 10, "uint32"),
+    "Epv15_Total": (58, 2, 10, "uint32"),
     # PV16
-    "Epv16_Today": (935, 2, 10, "uint32"),
-    "Epv16_Total": (937, 2, 10, "uint32"),
+    "Epv16_Today": (60, 2, 10, "uint32"),
+    "Epv16_Total": (62, 2, 10, "uint32"),
 
-    # --- PID Data PV9-PV16 (939-954) ---
-    "PID_Vpv9": (939, 1, 10, "uint"),
-    "PID_Ipv9": (940, 1, 10, "int"),
+    # --- PID Data PV9-PV16 (939-954 / offset 64-79) ---
+    "PID_Vpv9": (64, 1, 10, "uint"),
+    "PID_Ipv9": (65, 1, 10, "int"),
     # ...
-    "PID_Vpv16": (953, 1, 10, "uint"),
-    "PID_Ipv16": (954, 1, 10, "int"),
+    "PID_Vpv16": (78, 1, 10, "uint"),
+    "PID_Ipv16": (79, 1, 10, "int"),
 
-    # --- String Monitor (String 17 - 32) (955-986) ---
-    "V_String17": (955, 1, 10, "uint"),
-    "I_String17": (956, 1, 10, "int"),
+    # --- String Monitor (String 17 - 32) (955-986 / offset 80-111) ---
+    "V_String17": (80, 1, 10, "uint"),
+    "I_String17": (81, 1, 10, "int"),
     # ...
-    "V_String32": (985, 1, 10, "uint"),
-    "I_String32": (986, 1, 10, "int"),
+    "V_String32": (110, 1, 10, "uint"),
+    "I_String32": (111, 1, 10, "int"),
 
-    # --- Extended Status ---
-    "StringUnmatch_17_32": (987, 1, 1, "uint"),
-    "StringCurrentUnbal_17_32": (988, 1, 1, "uint"),
-    "StringDisconnect_17_32": (989, 1, 1, "uint"),
+    # --- Extended Status (987-999 / offset 112-124) ---
+    "StringUnmatch_17_32": (112, 1, 1, "uint"),
+    "StringCurrentUnbal_17_32": (113, 1, 1, "uint"),
+    "StringDisconnect_17_32": (114, 1, 1, "uint"),
 
-    "PV_Warning_Val": (990, 1, 1, "uint"), # PV9-16 abnormal
-    "StringWarning_1_16": (991, 1, 1, "uint"),
-    "StringWarning_17_32": (992, 1, 1, "uint"),
+    "PV_Warning_Val": (115, 1, 1, "uint"), # PV9-16 abnormal
+    "StringWarning_1_16": (116, 1, 1, "uint"),
+    "StringWarning_17_32": (117, 1, 1, "uint"),
     
-    # 999: System Command
-    "SystemCmd": (999, 1, 1, "uint"),
+    # 999 (offset 124): System Command
+    "SystemCmd": (124, 1, 1, "uint"),
 }
