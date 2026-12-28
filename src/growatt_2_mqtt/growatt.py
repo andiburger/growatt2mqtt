@@ -707,15 +707,12 @@ class Growatt:
                     val = str(regs)  # Fallback
 
             elif dtype == "uint32":
-                val_standard = (regs[0] << 16) + regs[1]
-                # Smart Swap für Energie und Leistungswerte wenn nötig
-                if val_standard > 100000000 or (
-                    name.startswith("E_") and val_standard > 1000000
-                ):
-                    val = (regs[1] << 16) + regs[0]
+                # 32-Bit Unsigned (Big-Endian: High Word First)
+                val = (regs[0] << 16) + regs[1]
+                if scale == 1:
+                    val = int(val)
                 else:
-                    val = val_standard
-                val = float(val) / scale
+                    val = round(float(val) / scale, 2)
             elif dtype == "uint":
                 val = regs[0]
                 if scale == 1:
