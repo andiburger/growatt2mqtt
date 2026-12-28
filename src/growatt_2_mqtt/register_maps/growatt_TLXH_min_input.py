@@ -38,12 +38,12 @@ REG_INPUT_TLXH_MIN_MAP = {
     "Vpv4": (15, 1, 10, "uint"),
     "Ipv4": (16, 1, 10, "uint"),
     "Ppv4": (17, 2, 10, "uint32"),
-    # 3019-3020: System Output Power - 0.1W
-    "Psys": (19, 2, 10, "uint32"),
+    # 3019-3020: System Output Power - 0.1W (Signed)
+    "Psys": (19, 2, 10, "int32"),
     # 3021-3022: Reactive Power - 0.1Var
     "Qac": (21, 2, 10, "int32"),
-    # 3023-3024: Output Active Power (Pac) - 0.1W
-    "Pac": (23, 2, 10, "uint32"),
+    # 3023-3024: Output Active Power (Pac) - 0.1W (Signed)
+    "Pac": (23, 2, 10, "int32"),
     # 3025: Grid Frequency - 0.01Hz
     "Fac": (25, 1, 100, "uint"),
     # 3026: Grid Voltage (Phase 1 / R) - 0.1V
