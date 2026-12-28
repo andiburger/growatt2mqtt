@@ -131,7 +131,10 @@ class GrowattService:
             "mqtt", "error_topic", fallback="inverter/growatt/error"
         )
         self.log.info(f"Connecting to MQTT Broker at {host}:{port}...")
-        self.client_mqtt = mqtt.Client()
+        if hasattr(mqtt, "CallbackAPIVersion"):
+            self.client_mqtt = mqtt.Client(mqtt.CallbackAPIVersion.VERSION1)
+        else:
+            self.client_mqtt = mqtt.Client()
         mqtt_user = self.settings.get("mqtt", "user", fallback=None)
         mqtt_pass = self.settings.get("mqtt", "password", fallback=None)
         if mqtt_user:
