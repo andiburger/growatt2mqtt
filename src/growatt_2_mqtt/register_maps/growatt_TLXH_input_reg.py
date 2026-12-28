@@ -71,14 +71,14 @@ REG_INPUT_MAP = {
     # 3017-3018: PV4 Power - 0.1W
     "Ppv4": (17, 2, 10, "uint32"),
 
-    # 3019-3020: System Output Power (Psys) - 0.1W
-    "Psys": (19, 2, 10, "uint32"),
+    # 3019-3020: System Output Power (Psys) - 0.1W (Signed)
+    "Psys": (19, 2, 10, "int32"),
 
-    # 3021-3022: Reactive Power (Qac) - 0.1Var
-    "Qac": (21, 2, 10, "uint32"),  # Note: Can be signed int32?
+    # 3021-3022: Reactive Power (Qac) - 0.1Var (Signed)
+    "Qac": (21, 2, 10, "int32"),
 
-    # 3023-3024: Output Power (Pac) - 0.1W
-    "Pac": (23, 2, 10, "uint32"),
+    # 3023-3024: Output Power (Pac) - 0.1W (Signed)
+    "Pac": (23, 2, 10, "int32"),
 
     # 3025: Grid Frequency - 0.01Hz
     "Fac": (25, 1, 100, "uint"),
