@@ -29,45 +29,45 @@ REG_HOLDING_MIX_MAP = {
 
 REG_HOLDING_MIX_STORAGE_MAP = {
     # =================================================================
-    # GROUP 2: Storage & Time-of-Use (1000-1124)
+    # GROUP 2: Storage & Time-of-Use (1000-1124, offsets relative to 1000)
     # =================================================================
 
     # 1000: Storage Operation Mode
     # 0: Load First, 1: Battery First, 2: Grid First
-    "StorageMode": (1000, 1, 1, "uint"),
+    "StorageMode": (0, 1, 1, "uint"),
 
     # 1001: Battery Type (0: Lead-acid, 1: Lithium)
-    "BatteryType": (1001, 1, 1, "uint"),
+    "BatteryType": (1, 1, 1, "uint"),
 
     # 1010: Charge Power Rate (0-100%)
-    "ChargePowerRate": (1010, 1, 1, "uint"),
+    "ChargePowerRate": (10, 1, 1, "uint"),
 
     # 1011: Discharge Power Rate (0-100%)
-    "DischargePowerRate": (1011, 1, 1, "uint"),
+    "DischargePowerRate": (11, 1, 1, "uint"),
 
     # 1012: Stop Charging SOC (e.g., 90 for 90%)
-    "StopChargeSOC": (1012, 1, 1, "uint"),
+    "StopChargeSOC": (12, 1, 1, "uint"),
 
     # 1013: Stop Discharging SOC (e.g. 10 for 10%)
-    "StopDischargeSOC": (1013, 1, 1, "uint"),
+    "StopDischargeSOC": (13, 1, 1, "uint"),
 
     # --- Time-of-Use (AC Charge) Settings ---
     # 1014: AC Charge (Grid Charge) Enable (0: Disable, 1: Enable)
-    "ACChargeEnable": (1014, 1, 1, "uint"),
+    "ACChargeEnable": (14, 1, 1, "uint"),
 
     # 1015-1020: AC Charge Time Period 1
-    "ACCharge_StartHour": (1015, 1, 1, "uint"),
-    "ACCharge_StartMin": (1016, 1, 1, "uint"),
-    "ACCharge_EndHour": (1017, 1, 1, "uint"),
-    "ACCharge_EndMin": (1018, 1, 1, "uint"),
-    "ACCharge_EnablePeriod": (1019, 1, 1, "uint"),
+    "ACCharge_StartHour": (15, 1, 1, "uint"),
+    "ACCharge_StartMin": (16, 1, 1, "uint"),
+    "ACCharge_EndHour": (17, 1, 1, "uint"),
+    "ACCharge_EndMin": (18, 1, 1, "uint"),
+    "ACCharge_EnablePeriod": (19, 1, 1, "uint"),
 
     # 1047: Grid Export Limit Enable (0: Disable, 1: Enable)
-    "ExportLimitEnable": (1047, 1, 1, "uint"),
+    "ExportLimitEnable": (47, 1, 1, "uint"),
 
     # 1048: Export Limit Power Rate (0-100%)
-    "ExportLimitRate": (1048, 1, 1, "uint"),
+    "ExportLimitRate": (48, 1, 1, "uint"),
     
     # 1056: EPS (Off-grid) Mode Enable (0: Disable, 1: Enable)
-    "EPS_ModeEnable": (1056, 1, 1, "uint"),
+    "EPS_ModeEnable": (56, 1, 1, "uint"),
 }

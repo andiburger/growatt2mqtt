@@ -179,85 +179,85 @@ REG_INPUT_MAP = {
 
 REG_INPUT_BAT_MAP = {
     # =================================================================
-    # BLOCK 2: Battery / BDC Data (3125 - 3249) - TL-XH
+    # BLOCK 2: Battery / BDC Data (3125 - 3249, offsets relative to 3125) - TL-XH
     # =================================================================
 
     # 3125-3126: Battery Discharge Energy Today - 0.1kWh
-    "Ebat_Discharge_Today": (125, 2, 10, "uint32"),
+    "Ebat_Discharge_Today": (0, 2, 10, "uint32"),
     # 3127-3128: Battery Discharge Energy Total - 0.1kWh
-    "Ebat_Discharge_Total": (127, 2, 10, "uint32"),
+    "Ebat_Discharge_Total": (2, 2, 10, "uint32"),
 
     # 3129-3130: Battery Charge Energy Today - 0.1kWh
-    "Ebat_Charge_Today": (129, 2, 10, "uint32"),
+    "Ebat_Charge_Today": (4, 2, 10, "uint32"),
     # 3131-3132: Battery Charge Energy Total - 0.1kWh
-    "Ebat_Charge_Total": (131, 2, 10, "uint32"),
+    "Ebat_Charge_Total": (6, 2, 10, "uint32"),
 
     # 3133-3134: AC Charge Energy Today - 0.1kWh
-    "E_ACCharge_Today": (133, 2, 10, "uint32"),
+    "E_ACCharge_Today": (8, 2, 10, "uint32"),
     # 3135-3136: AC Charge Energy Total - 0.1kWh
-    "E_ACCharge_Total": (135, 2, 10, "uint32"),
+    "E_ACCharge_Total": (10, 2, 10, "uint32"),
 
     # 3137-3138: System Energy Total - 0.1kWh
-    "Esys_Total": (137, 2, 10, "uint32"),
+    "Esys_Total": (12, 2, 10, "uint32"),
 
     # 3139-3140: Self-Use Energy Today - 0.1kWh
-    "E_SelfUse_Today": (139, 2, 10, "uint32"),
+    "E_SelfUse_Today": (14, 2, 10, "uint32"),
     # 3141-3142: Self-Use Energy Total - 0.1kWh
-    "E_SelfUse_Total": (141, 2, 10, "uint32"),
+    "E_SelfUse_Total": (16, 2, 10, "uint32"),
 
     # 3144: Priority Mode
     # 0:LoadFirst, 1:BatFirst, 2:GridFirst
-    "PriorityMode": (144, 1, 1, "uint"),
+    "PriorityMode": (19, 1, 1, "uint"),
 
     # --- EPS (Emergency Power Supply) Data ---
     # 3145: EPS Frequency - 0.01Hz
-    "EPS_Fac": (145, 1, 100, "uint"),
+    "EPS_Fac": (20, 1, 100, "uint"),
     # 3146: EPS Voltage Phase 1 - 0.1V
-    "EPS_Vac1": (146, 1, 10, "uint"),
+    "EPS_Vac1": (21, 1, 10, "uint"),
     # 3147: EPS Current Phase 1 - 0.1A
-    "EPS_Iac1": (147, 1, 10, "uint"),
+    "EPS_Iac1": (22, 1, 10, "uint"),
     # 3148-3149: EPS Power Phase 1 - 0.1VA
-    "EPS_Pac1": (148, 2, 10, "uint32"),
+    "EPS_Pac1": (23, 2, 10, "uint32"),
     
     # 3158-3159: EPS Total Power - 0.1VA
-    "EPS_Pac_Total": (158, 2, 10, "uint32"),
+    "EPS_Pac_Total": (33, 2, 10, "uint32"),
 
     # 3160: Load Percent (UPS) - 1% (or 0.1%?)
-    "EPS_LoadPercent": (160, 1, 1, "uint"),
+    "EPS_LoadPercent": (35, 1, 1, "uint"),
 
     # 3165: BDC Derating Mode
-    "BDC_DeratingMode": (165, 1, 1, "uint"),
+    "BDC_DeratingMode": (40, 1, 1, "uint"),
 
     # 3180-3181: Battery Charge Power - 0.1W
-    "Pbat_Charge": (180, 2, 10, "uint32"),
+    "Pbat_Charge": (55, 2, 10, "uint32"),
 
     # 3200: BMS Gauge FCC (Ah)
-    "BMS_FCC": (200, 1, 1, "uint"),
+    "BMS_FCC": (75, 1, 1, "uint"),
     # 3201: BMS Gauge RM (Ah)
-    "BMS_RM": (201, 1, 1, "uint"),
+    "BMS_RM": (76, 1, 1, "uint"),
 
     # 3210: Battery ISO Status
-    "Bat_ISO_Status": (210, 1, 1, "uint"),
+    "Bat_ISO_Status": (85, 1, 1, "uint"),
 
     # 3212: BMS Status
     # 0:Dormancy, 1:Charge, 2:Discharge, ...
-    "BMS_Status": (212, 1, 1, "uint"),
+    "BMS_Status": (87, 1, 1, "uint"),
 
     # 3215: BMS SOC - 1%
-    "SOC": (215, 1, 1, "uint"),
+    "SOC": (90, 1, 1, "uint"),
 
     # 3216: BMS Battery Voltage - 0.01V
-    "BMS_Vbat": (216, 1, 100, "uint"),
+    "BMS_Vbat": (91, 1, 100, "uint"),
 
     # 3217: BMS Battery Current - 0.01A
-    "BMS_Ibat": (217, 1, 100, "uint"), # Often signed int!
+    "BMS_Ibat": (92, 1, 100, "int"),
 
     # 3218: BMS Temperature - 0.1C
-    "BMS_Temp": (218, 1, 10, "uint"),
+    "BMS_Temp": (93, 1, 10, "uint"),
 
     # 3222: BMS SOH - 1%
-    "SOH": (222, 1, 1, "uint"),
+    "SOH": (97, 1, 1, "uint"),
 
     # 3232: Battery Load Voltage - 0.01V
-    "Bat_Load_Voltage": (232, 1, 100, "uint"),
+    "Bat_Load_Voltage": (107, 1, 100, "uint"),
 }

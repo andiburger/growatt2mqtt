@@ -59,13 +59,15 @@ REG_HOLDING_TLXH_MIN_BAT_MAP = {
 
 REG_HOLDING_TLXH_US_MAP = {
     # =================================================================
-    # GROUP 3: US Specific / Extended Battery (3125-3249)
+    # GROUP 3: US Specific / Extended Battery (3125-3249, offsets relative to 3125)
     # =================================================================
     # 3125: Battery Type (0: Lead-acid, 1: Lithium)
-    "BatteryType": (125, 1, 1, "uint"),  # Relative to 3000 -> 3125
+    "BatteryType": (0, 1, 1, "uint"),
     # 3129: Forced Discharge Enable
-    "ForcedDischargeEnable": (129, 1, 1, "uint"),
+    "ForcedDischargeEnable": (4, 1, 1, "uint"),
 }
+
+REG_HOLDING_TLXH_EXTENDED_MAP = {}
 
 REG_INPUT_APX_BDC_MAP = {
     # =================================================================
