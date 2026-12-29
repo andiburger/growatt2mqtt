@@ -48,7 +48,7 @@ REG_INPUT_SPA_MAP = {
     "P_LocalLoad_Total": (37, 2, 10, "uint32"),
 
     # 1040: Battery Temperature - 0.1C
-    "TempBattery": (40, 1, 10, "uint"),
+    "TempBattery": (40, 1, 10, "int"),
     
     # 1041: DSP Status (0:Wait, 1:Normal, 2:Fault)
     "DSP_Status": (41, 1, 1, "uint"),
@@ -98,7 +98,7 @@ REG_INPUT_SPA_MAP = {
     "BMS_SOC": (86, 1, 1, "uint"),
     "BMS_Vbat": (87, 1, 100, "uint"), # 0.01V
     "BMS_Ibat": (88, 1, 100, "int"),  # 0.01A
-    "BMS_Temp": (89, 1, 10, "uint"),  # 0.1C
+    "BMS_Temp": (89, 1, 10, "int"),  # 0.1C
     "BMS_SOH": (96, 1, 1, "uint"),
     
     # 1108: Max Cell Voltage - 0.001V
@@ -140,8 +140,8 @@ REG_INPUT_SPA_EXT_BAT_MAP = {
     "MinCellVolt_Ext": (76, 1, 1000, "uint"),
     
     # 1206-1207: Max/Min Cell Temperature - 0.1C
-    "MaxCellTemp": (81, 1, 10, "uint"),
-    "MinCellTemp": (82, 1, 10, "uint"),
+    "MaxCellTemp": (81, 1, 10, "int"),
+    "MinCellTemp": (82, 1, 10, "int"),
     
     # 1211-1212: Parallel Max/Min SOC - 1%
     "MaxSOC_Parallel": (86, 1, 1, "uint"),
@@ -181,9 +181,9 @@ REG_INPUT_SPA_AC_GRID_MAP = {
     "WorkTimeTotal_SPA": (57, 2, 2, "uint32"),
 
     # 2093-2095: Temperatures - 0.1C
-    "TempInverter_SPA": (93, 1, 10, "uint"),
-    "TempIPM_SPA": (94, 1, 10, "uint"),
-    "TempBoost_SPA": (95, 1, 10, "uint"),
+    "TempInverter_SPA": (93, 1, 10, "int"),
+    "TempIPM_SPA": (94, 1, 10, "int"),
+    "TempBoost_SPA": (95, 1, 10, "int"),
 
     # 2097: Battery Voltage (DSP) - 0.1V
     "Vbat_DSP": (97, 1, 10, "uint"),

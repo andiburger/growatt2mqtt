@@ -141,6 +141,45 @@ class TestRegisterMaps(unittest.TestCase):
                     self.assertGreaterEqual(min_val, 0)
                     self.assertLessEqual(max_val, 65535)
 
+    def test_all_temperature_registers_are_signed_int(self):
+        map_files = sorted(
+            p for p in MAP_DIR.glob("*.py") if p.name != "__init__.py"
+        )
+        checked = 0
+        for path in map_files:
+            mod = importlib.import_module(f"growatt_2_mqtt.register_maps.{path.stem}")
+            for name in dir(mod):
+                if not name.startswith("REG_") or "WRITE" in name:
+                    continue
+                reg_map = getattr(mod, name)
+                if not isinstance(reg_map, dict):
+                    continue
+                for key, entry in reg_map.items():
+                    if "temp" in key.lower():
+                        checked += 1
+                        self.assertEqual(
+                            entry[3],
+                            "int",
+                            msg=f"{path.stem}.{name}.{key} must use signed 'int' for sub-zero temps",
+                        )
+        self.assertGreaterEqual(checked, 35)
+
+    def test_simulator_profiles_cover_contiguous_blocks(self):
+        from tools.growatt_simulator import Mic600Profile, ModHybridProfile
+
+        mic = Mic600Profile().get_initial_registers()
+        self.assertTrue(all(i in mic["ir"] for i in range(250)))
+        self.assertTrue(all(i in mic["hr"] for i in range(250)))
+        self.assertEqual(mic["ir"][38], 2300)  # Vac1 = 230.0 V
+        self.assertEqual(mic["ir"][37], 5000)  # Fac = 50.00 Hz
+
+        mod = ModHybridProfile().get_initial_registers()
+        self.assertTrue(all(i in mod["ir"] for i in range(3000, 3250)))
+        self.assertTrue(all(i in mod["hr"] for i in range(100)))
+        self.assertTrue(all(i in mod["hr"] for i in range(3000, 3100)))
+        self.assertEqual(mod["ir"][3024], 45000)  # Pac low word
+        self.assertEqual(mod["ir"][3171], 55)     # SOC = 55%
+
 
 if __name__ == "__main__":
     unittest.main()

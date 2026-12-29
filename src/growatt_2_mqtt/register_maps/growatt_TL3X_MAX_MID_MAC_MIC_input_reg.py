@@ -100,11 +100,11 @@ REG_INPUT_0_MAP = {
 
     # --- Temperatures & Bus Voltages ---
     # 93: Inverter Temperature - 0.1C
-    "TempInverter": (93, 1, 10, "uint"),
+    "TempInverter": (93, 1, 10, "int"),
     # 94: IPM Temperature (Internal Power Module) - 0.1C
-    "TempIPM": (94, 1, 10, "uint"),
+    "TempIPM": (94, 1, 10, "int"),
     # 95: Boost Temperature - 0.1C
-    "TempBoost": (95, 1, 10, "uint"),
+    "TempBoost": (95, 1, 10, "int"),
 
     # 98: Bus Voltage P (+) - 0.1V
     "VbusP": (98, 1, 10, "uint"),

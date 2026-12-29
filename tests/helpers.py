@@ -207,10 +207,20 @@ def install_dependency_stubs() -> None:
         pymodbus_client.ModbusSerialClient = FakeModbusSerialClient
         pymodbus_client.ModbusTcpClient = FakeModbusTcpClient
 
+        pymodbus_server = types.ModuleType("pymodbus.server")
+        pymodbus_server.StartSerialServer = lambda **kwargs: None
+
+        pymodbus_datastore = types.ModuleType("pymodbus.datastore")
+        pymodbus_datastore.ModbusServerContext = object
+        pymodbus_datastore.ModbusSparseDataBlock = object
+        pymodbus_datastore.ModbusSlaveContext = object
+
         sys.modules["pymodbus"] = pymodbus
         sys.modules["pymodbus.exceptions"] = pymodbus_exceptions
         sys.modules["pymodbus.pdu"] = pymodbus_pdu
         sys.modules["pymodbus.client"] = pymodbus_client
+        sys.modules["pymodbus.server"] = pymodbus_server
+        sys.modules["pymodbus.datastore"] = pymodbus_datastore
 
     if "paho" not in sys.modules and importlib.util.find_spec("paho") is None:
         paho = types.ModuleType("paho")

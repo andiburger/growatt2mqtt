@@ -111,11 +111,11 @@ REG_INPUT_TLXH_MIN_MAP = {
     # 3087: ISO Resistance - 1kOhm
     "ISO": (87, 1, 1, "uint"),
     # 3093: Inverter Temperature - 0.1C
-    "TempInverter": (93, 1, 10, "uint"),
+    "TempInverter": (93, 1, 10, "int"),
     # 3094: IPM Temperature - 0.1C
-    "TempIPM": (94, 1, 10, "uint"),
+    "TempIPM": (94, 1, 10, "int"),
     # 3095: Boost Temperature - 0.1C
-    "TempBoost": (95, 1, 10, "uint"),
+    "TempBoost": (95, 1, 10, "int"),
     # 3105: Fault Main Code
     "FaultCode": (105, 1, 1, "uint"),
     # 3106: Warning Main Code
@@ -174,7 +174,7 @@ REG_INPUT_TLXH_MIN_BAT_MAP = {
     # 3217: BMS Battery Current - 0.01A
     "BMS_Ibat": (90, 1, 100, "int"),
     # 3218: BMS Temperature - 0.1C
-    "BMS_Temp": (91, 1, 10, "uint"),
+    "BMS_Temp": (91, 1, 10, "int"),
 }
 
 REG_INPUT_TLXH_MIN_BAT_BDC_MAP = {
@@ -226,9 +226,9 @@ REG_INPUT_APX_BDC_MAP = {
     # 4006 (Offset 6): Min Cell Voltage APX Cluster 1 - 0.001V
     "APX1_MinCellVolt": (6, 1, 1000, "uint"),
     # 4010 (Offset 10): Max Cell Temperature APX Cluster 1 - 0.1C
-    "APX1_MaxCellTemp": (10, 1, 10, "uint"),
+    "APX1_MaxCellTemp": (10, 1, 10, "int"),
     # 4011 (Offset 11): Min Cell Temperature APX Cluster 1 - 0.1C
-    "APX1_MinCellTemp": (11, 1, 10, "uint"),
+    "APX1_MinCellTemp": (11, 1, 10, "int"),
     # 4020 (Offset 20): APX Cluster 1 State of Health (SOH) - 1%
     "APX1_SOH": (20, 1, 1, "uint"),
     # 4021 (Offset 21): APX Cluster 1 Cycle Count

@@ -81,9 +81,9 @@ REG_INPUT_MIX_MAP = {
     "Epv_Total": (91, 2, 10, "uint32"),
 
     # 93-95: Temperatures - 0.1C
-    "TempInverter": (93, 1, 10, "uint"),
-    "TempIPM": (94, 1, 10, "uint"),
-    "TempBoost": (95, 1, 10, "uint"),
+    "TempInverter": (93, 1, 10, "int"),
+    "TempIPM": (94, 1, 10, "int"),
+    "TempBoost": (95, 1, 10, "int"),
 
     # 101: Real Output Percent - 1%
     "RealOPPercent": (101, 1, 1, "uint"),
@@ -141,7 +141,7 @@ REG_INPUT_MIX_H_MAP = {
     "P_LocalLoad_Total": (37, 2, 10, "uint32"),
 
     # 1040: Battery Temperature - 0.1C
-    "TempBattery": (40, 1, 10, "uint"),
+    "TempBattery": (40, 1, 10, "int"),
 
     # --- Energy Statistics (Storage) ---
     # 1044-1045: Energy To User Today - 0.1kWh
@@ -200,7 +200,7 @@ REG_INPUT_MIX_H_MAP = {
     "BMS_Ibat": (88, 1, 100, "int"),
 
     # 1089: BMS Temperature - 0.1C
-    "BMS_Temp": (89, 1, 10, "uint"),
+    "BMS_Temp": (89, 1, 10, "int"),
 
     # 1096: BMS SOH - 1%
     "BMS_SOH": (96, 1, 1, "uint"),
