@@ -208,7 +208,18 @@ class TestGrowattService(unittest.TestCase):
         svc._on_mqtt_connect(svc.client_mqtt, None, None, 5)
         self.assertEqual(svc.client_mqtt.subscriptions, [])
 
+        # paho-mqtt 2.x ReasonCode-like objects (VERSION2 5-arg callbacks)
+        rc_ok = types.SimpleNamespace(is_failure=False)
+        rc_fail = types.SimpleNamespace(is_failure=True)
+        svc.allow_writes = True
+        svc._on_mqtt_connect(svc.client_mqtt, None, None, rc_ok, None)
+        self.assertIn("homeassistant/status", svc.client_mqtt.subscriptions)
+        svc.client_mqtt.subscriptions.clear()
+        svc._on_mqtt_connect(svc.client_mqtt, None, None, rc_fail, None)
+        self.assertEqual(svc.client_mqtt.subscriptions, [])
+
         svc._on_mqtt_disconnect(svc.client_mqtt, None, 1)
+        svc._on_mqtt_disconnect(svc.client_mqtt, None, None, rc_ok, None)
 
     def _setup_message_service(self, multi: bool = False):
         svc = self._make_service()

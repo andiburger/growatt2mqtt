@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "growatt-2-mqtt"
-version = "1.4.0"
+version = "1.4.1"
 description = "Growatt Modbus to MQTT bridge with control capabilities"
 authors = [
   { name = "Andreas", email = "andreas.burger@outlook.com" },
 ]
 readme = "README.md"
-requires-python = ">=3.7"
+requires-python = ">=3.9"
 dependencies = [
     "pymodbus>=3.6.0",
     "paho-mqtt>=1.6.1",

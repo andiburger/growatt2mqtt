@@ -240,13 +240,13 @@ If you want to develop, test, or build dashboards while the sun is down (and you
 
 ### How it works:
 ```plaintext
-[ growatt2mqtt ] <---> (/dev/pts/1) [ socat tunnel ] (/dev/pts/2) <---> [ simulator.py ]
+[ growatt2mqtt ] <---> (/dev/pts/1) [ socat tunnel ] (/dev/pts/2) <---> [ growatt_simulator.py ]
 ```
 1. Start the Virtual Tunnel
 
 Run the included helper script to create a virtual serial connection. It will automatically check your OS and give you the correct paths.
 ```bash
-python3 tools/start_socat.py
+python3 src/tools/start_socat.py
 ```
 Leave this terminal open. It will output two ports (e.g., Port 1: /dev/pts/1 and Port 2: /dev/pts/2).
 
@@ -255,10 +255,10 @@ Leave this terminal open. It will output two ports (e.g., Port 1: /dev/pts/1 and
 Open a second terminal and start the simulator using Port 2. You can choose the inverter profile that matches your setup.
 ```bash
 # For String Inverters (TL-X, MIC, MIN)
-python3 tools/simulator.py /dev/pts/2 --profile mic600
+python3 src/tools/growatt_simulator.py /dev/pts/2 --profile mic600
 
 # For Hybrid Inverters (MOD TL3-XH)
-python3 tools/simulator.py /dev/pts/2 --profile tlxh
+python3 src/tools/growatt_simulator.py /dev/pts/2 --profile tlxh
 
 # Add --debug to see the raw Modbus hex traffic
 ```
@@ -312,15 +312,15 @@ Enable and Start:
 
 ```bash
 sudo systemctl daemon-reload
-sudo systemctl enable growatt.service
-sudo systemctl start growatt.service
+sudo systemctl enable growatt2mqtt.service
+sudo systemctl start growatt2mqtt.service
 ```
 Check Status:
 
 ```bash
-sudo systemctl status growatt.service
+sudo systemctl status growatt2mqtt.service
 # View logs:
-journalctl -u growatt.service -f
+journalctl -u growatt2mqtt.service -f
 ```
 
 ## Supported Inverters (protocol_version)
