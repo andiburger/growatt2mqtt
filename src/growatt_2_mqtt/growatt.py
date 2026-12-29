@@ -7,6 +7,7 @@ Supports TL-X, TL-XH, and other series via flexible register maps.
 """
 
 import logging
+import math
 import struct
 import time
 
@@ -201,6 +202,7 @@ try:
     from .register_maps.growatt_MOD_TL3_XH_holding import (
         REG_HOLDING_MOD_TL3_XH_MAP,
         REG_HOLDING_MOD_TL3_XH_WRITE_MAP,
+        REG_HOLDING_MOD_TL3_XH_WRITE_LIMITS,
     )
     from .register_maps.growatt_MOD_TL3_XH_holding import (
         REG_HOLDING_MOD_TL3_XH_ADVANCED_SETTINGS_MAP,
@@ -209,6 +211,7 @@ except ImportError:
     REG_HOLDING_MOD_TL3_XH_MAP = {}
     REG_HOLDING_MOD_TL3_XH_ADVANCED_SETTINGS_MAP = {}
     REG_HOLDING_MOD_TL3_XH_WRITE_MAP = {}
+    REG_HOLDING_MOD_TL3_XH_WRITE_LIMITS = {}
     logging.warning(
         "Could not import growatt_MOD_TL3_XH_holding. Holding register functionality might be limited."
     )
@@ -220,6 +223,7 @@ try:
         REG_HOLDING_VPP_30200_MAP,
         REG_HOLDING_VPP_30400_MAP,
         REG_HOLDING_VPP_WRITE_MAP,
+        REG_HOLDING_VPP_WRITE_LIMITS,
     )
 except ImportError:
     REG_HOLDING_VPP_30000_MAP = {}
@@ -227,7 +231,18 @@ except ImportError:
     REG_HOLDING_VPP_30200_MAP = {}
     REG_HOLDING_VPP_30400_MAP = {}
     REG_HOLDING_VPP_WRITE_MAP = {}
+    REG_HOLDING_VPP_WRITE_LIMITS = {}
     logging.warning("Could not import growatt_vpp_holding.")
+
+try:
+    from .register_maps.growatt_TL3X_holding import (
+        REG_HOLDING_TL3X_MAP,
+        REG_HOLDING_TL3X_ADVANCED_SETTINGS_MAP,
+    )
+except ImportError:
+    REG_HOLDING_TL3X_MAP = {}
+    REG_HOLDING_TL3X_ADVANCED_SETTINGS_MAP = {}
+    logging.warning("Could not import growatt_TL3X_holding.")
 
 try:
     from .register_maps.growatt_MAX_holding import REG_HOLDING_MAX_MAP
@@ -556,10 +571,27 @@ class Growatt:
             )
             if block2:
                 data.update(block2)
+        # --- Logic for TL3X / Legacy Series ---
+        elif self.model == "TL3X" and REG_HOLDING_TL3X_MAP:
+            self.log.info(f"Reading Holding Registers for {self.name} (TL3X)...")
+
+            # Block 1: Basic Settings (0-99)
+            block1 = self._read_block(0, 100, REG_HOLDING_TL3X_MAP, is_input_reg=False)
+            if block1 is None or self.is_sleeping:
+                return {}
+            data.update(block1)
+
+            # Block 2: Advanced Parameters (125-249)
+            block2 = self._read_block(
+                125, 125, REG_HOLDING_TL3X_ADVANCED_SETTINGS_MAP, is_input_reg=False
+            )
+            if block2:
+                data.update(block2)
         # --- Logic for TL-XH / MIN Series ---
         elif (
-            self.model == "TL-XH" or self.model == "TL-XH-MIN"
-        ) and REG_HOLDING_TLXH_MIN_MAP:
+            self.model in ("TL-XH", "TL-XH-MIN", "TL-XH_MIN")
+            and REG_HOLDING_TLXH_MIN_MAP
+        ):
             self.log.info(f"Reading Holding Registers for {self.name} (TL-XH/MIN)...")
 
             # Block 1: Basic (0-100)
@@ -790,7 +822,7 @@ class Growatt:
                 if scale == 1:
                     val = int(val)
                 else:
-                    val = float(val) / scale
+                    val = round(float(val) / scale, 4)
 
             elif dtype == "int32":
                 # 32-Bit Signed (High Word First)
@@ -820,7 +852,10 @@ class Growatt:
                     # We pack them into binary data and unpack as float
                     raw = struct.pack(">HH", regs[0], regs[1])
                     val = struct.unpack(">f", raw)[0]
-                    val = round(val, 4)  # Optional: rounding
+                    if not math.isfinite(val):
+                        val = 0.0
+                    else:
+                        val = round(val, 4)  # Optional: rounding
                 except Exception:
                     val = 0.0
             else:
@@ -889,7 +924,7 @@ class Growatt:
         """
         data = {}
         # --- Logic for TL-XH Series (Battery Ready) ---
-        if (self.model == "TL-XH" or self.model == "TL_X") and MAP_TLXH_3000:
+        if self.model in ("TL-XH", "TL_X", "TL-X") and MAP_TLXH_3000:
             # Block 1: Inverter Data (3000-3124) -> 125 Registers
             block1 = self._read_block(3000, 125, MAP_TLXH_3000, is_input_reg=True)
             if block1 is None:
@@ -930,13 +965,16 @@ class Growatt:
             if block3:
                 data.update(block3)
         # --- Logic for TL-XH MIN Series ---
-        elif (self.model == "TL-XH_MIN" or self.model == "TL_X_MIN") and MAP_TLXH_MIN:
+        elif (
+            self.model in ("TL-XH-MIN", "TL-XH_MIN", "TL_X_MIN", "TL-X-MIN")
+            and MAP_TLXH_MIN
+        ):
             # Block 1: Inverter Data (3000-3124) -> 125 Registers
             block1 = self._read_block(3000, 125, MAP_TLXH_MIN, is_input_reg=True)
             if block1 is None:
                 return {}
             data.update(block1)
-            if self.model == "TL-XH_MIN":
+            if self.model in ("TL-XH-MIN", "TL-XH_MIN"):
                 # Block 2: Battery Data (3125-3249) -> 125 Registers
                 block2 = self._read_block(
                     3125, 125, MAP_TLXH_MIN_BAT, is_input_reg=True
@@ -1123,64 +1161,90 @@ class Growatt:
     def write_command(self, command: str, value: int, lock) -> bool:
         """
         Write a command to the inverter using Modbus.
+        Validates command allowlist, integer type, and safe value bounds before writing.
+        Encodes signed negative 16-bit values using two's complement.
         :param command: The command name to write (must be in write_map)
         :param value: The value to write to the command's register
         :param lock: A threading.Lock object to ensure thread-safe access
         :return: True if successful, False otherwise
         """
-        if self.model == "MOD-XH" and command not in REG_HOLDING_MOD_TL3_XH_WRITE_MAP:
-            logging.error(f"Unknown command for inverter {self.name}: {command}")
+        if not isinstance(value, int) or isinstance(value, bool):
+            self.log.error(
+                f"{self.name}: Invalid value type for CMD '{command}': {value!r}"
+            )
             return False
-        elif self.model == "VPP" and command not in REG_HOLDING_VPP_WRITE_MAP:
-            logging.error(f"Unknown command for inverter {self.name}: {command}")
-            return False
-        elif self.model not in ["MOD-XH", "VPP"]:
-            logging.error(
+
+        if self.model == "MOD-XH":
+            write_map = REG_HOLDING_MOD_TL3_XH_WRITE_MAP
+            limits_map = REG_HOLDING_MOD_TL3_XH_WRITE_LIMITS
+        elif self.model == "VPP":
+            write_map = REG_HOLDING_VPP_WRITE_MAP
+            limits_map = REG_HOLDING_VPP_WRITE_LIMITS
+        else:
+            self.log.error(
                 f"Writing commands is not yet supported for model {self.model}"
             )
             return False
 
-        if self.model == "VPP":
-            register = REG_HOLDING_VPP_WRITE_MAP[command]
-        else:
-            register = REG_HOLDING_MOD_TL3_XH_WRITE_MAP[command]
+        if command not in write_map:
+            self.log.error(f"Unknown command for inverter {self.name}: {command}")
+            return False
+
+        register = write_map[command]
+        min_val, max_val, is_signed = limits_map.get(command, (0, 65535, False))
+        if not (min_val <= value <= max_val):
+            self.log.error(
+                f"{self.name}: Value {value} for CMD '{command}' out of safe range [{min_val}, {max_val}]"
+            )
+            return False
+
+        raw_value = (value & 0xFFFF) if (is_signed and value < 0) else value
 
         try:
             with lock:
+                if hasattr(self.client, "connected") and not self.client.connected:
+                    self.client.connect()
                 # Modbus Function Code 06 (Write Single Register)
                 response = self._call_modbus(
-                    self.client.write_register, address=register, value=value
+                    self.client.write_register, address=register, value=raw_value
                 )
             if _is_modbus_error(response):
-                logging.error(
+                self.log.error(
                     f"Modbus Write Error of CMD {command} (Reg {register}): {response}"
                 )
                 return False
-            logging.info(
+            self.log.info(
                 f"{self.name}: CMD '{command}' executed. Register {register} = {value}"
             )
             return True
         except Exception as e:
-            logging.error(f"Write exception {command}: {e}")
+            self.log.error(f"Write exception {command}: {e}")
             return False
 
     def write_register(self, register, value):
         """
         Write a single holding register.
-        :param register: Register address to write to
-        :param value: Value to write
+        :param register: Register address to write to (0-65535)
+        :param value: Value to write (0-65535)
         :return: True if successful, False otherwise
         """
+        if not isinstance(register, int) or isinstance(register, bool) or not (0 <= register <= 65535):
+            self.log.error(f"{self.name}: Invalid register address: {register!r}")
+            return False
+        if not isinstance(value, int) or isinstance(value, bool) or not (0 <= value <= 65535):
+            self.log.error(f"{self.name}: Invalid register value for {register}: {value!r}")
+            return False
+
         try:
             # Function Code 06 (Write Single Register)
             response = self._call_modbus(
                 self.client.write_register, address=register, value=value
             )
             if _is_modbus_error(response):
-                logging.error(f"Error writing {register}: {response}")
+                self.log.error(f"Error writing {register}: {response}")
                 return False
-            logging.info(f"Write success: Register {register} = {value}")
+            self.log.info(f"Write success: Register {register} = {value}")
             return True
         except Exception as e:
-            logging.error(f"exception writing {register}: {e}")
+            self.log.error(f"exception writing {register}: {e}")
             return False

@@ -38,6 +38,12 @@ port = 1883
 # Optional MQTT authentication:
 # user = mqtt_user
 # password = mqtt_pass
+# Optional MQTT TLS encryption:
+# tls = false
+# ca_certs = /path/to/ca.crt
+# tls_insecure = false
+# Allow MQTT write commands to inverter holding registers (set false for monitoring-only):
+# allow_writes = true
 topic = house/solar
 error_topic = house/solar/error
 # Enable Home Assistant MQTT Auto-Discovery (true/false)

@@ -11,6 +11,8 @@ Type=simple
 # Run as the default 'pi' user
 User=pi
 Group=pi
+NoNewPrivileges=true
+PrivateTmp=true
 
 # Set the working directory so the script can find 'growatt.cfg'
 WorkingDirectory=/home/pi/github/growatt2mqtt
