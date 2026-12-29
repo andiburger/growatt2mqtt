@@ -176,7 +176,7 @@ class GrowattService:
         )
         self.log.info(f"Connecting to MQTT Broker at {host}:{port}...")
         if hasattr(mqtt, "CallbackAPIVersion"):
-            self.client_mqtt = mqtt.Client(mqtt.CallbackAPIVersion.VERSION1)
+            self.client_mqtt = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
         else:
             self.client_mqtt = mqtt.Client()
         mqtt_user = self.settings.get("mqtt", "user", fallback=None)
@@ -211,8 +211,13 @@ class GrowattService:
             self.log.fatal(f"Failed to connect to MQTT Broker: {e}")
             sys.exit(1)
 
-    def _on_mqtt_connect(self, client, userdata, flags, rc):
-        if rc == 0:
+    def _on_mqtt_connect(self, client, userdata, flags, reason_code, properties=None):
+        is_ok = (
+            (not reason_code.is_failure)
+            if hasattr(reason_code, "is_failure")
+            else (reason_code == 0)
+        )
+        if is_ok:
             self.log.info("MQTT connected successfully.")
             # --- Subscribe to Home Assistant status ---
             self.client_mqtt.subscribe("homeassistant/status")
@@ -235,10 +240,12 @@ class GrowattService:
             for item in self.inverters:
                 item["connectivity_state"] = None
         else:
-            self.log.error(f"MQTT connection failed with code {rc}")
+            self.log.error(f"MQTT connection failed with code {reason_code}")
 
-    def _on_mqtt_disconnect(self, client, userdata, rc):
-        self.log.warning(f"MQTT disconnected (rc={rc})")
+    def _on_mqtt_disconnect(self, client, userdata, *args):
+        # paho-mqtt 1.x: (rc,) | paho-mqtt 2.x VERSION2: (disconnect_flags, reason_code, properties)
+        reason = args[1] if len(args) >= 2 else (args[0] if args else 0)
+        self.log.warning(f"MQTT disconnected (rc={reason})")
 
     def _resolve_inverter(self, target_inverter: Optional[str]):
         """Resolves a target inverter object for an incoming MQTT command."""
