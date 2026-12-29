@@ -5,6 +5,7 @@ import pathlib
 import struct
 import sys
 import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -368,7 +369,7 @@ class TestGrowattSafeWrites(unittest.TestCase):
 
     def test_write_command_vpp_signed_twos_complement(self):
         client = FakeModbusClient()
-        inv = Growatt(client, "vpp", 1, "VPP")
+        inv = Growatt(client, "vpp", 1, "VPP", write_cooldown=0)
 
         self.assertTrue(inv.write_command("RemoteChargeDischargePower", -50, self.lock))
         self.assertEqual(client.write_calls[-1], (30409, 65486, 1))
@@ -399,6 +400,29 @@ class TestGrowattSafeWrites(unittest.TestCase):
         exc_client = FakeModbusClient(write_handler=lambda a, v, u: (_ for _ in ()).throw(RuntimeError("boom")))
         inv_exc = Growatt(exc_client, "mod", 1, "MOD-XH")
         self.assertFalse(inv_exc.write_command("OnOff", 1, self.lock))
+
+    def test_write_command_cooldown(self):
+        client = FakeModbusClient()
+        inv = Growatt(client, "mod", 1, "MOD-XH", write_cooldown=5.0)
+
+        # First write succeeds and records cooldown
+        self.assertTrue(inv.write_command("BatDischargePowerLimit", 50, self.lock))
+        # Immediate repeat to same register is throttled
+        self.assertFalse(inv.write_command("BatDischargePowerLimit", 60, self.lock))
+        self.assertEqual(len(client.write_calls), 1)
+        # Immediate write to a different register still succeeds
+        self.assertTrue(inv.write_command("BatChargePowerLimit", 80, self.lock))
+        self.assertEqual(len(client.write_calls), 2)
+        # After cooldown elapses, writing same register succeeds again
+        inv._last_writes[3048] = (time.monotonic() - 6.0, 50)
+        self.assertTrue(inv.write_command("BatDischargePowerLimit", 60, self.lock))
+        self.assertEqual(len(client.write_calls), 3)
+
+        # Failed Modbus write must NOT start a cooldown window
+        err_client = FakeModbusClient(write_handler=lambda a, v, u: FakeModbusResponse(error=True))
+        inv_err = Growatt(err_client, "mod", 1, "MOD-XH", write_cooldown=5.0)
+        self.assertFalse(inv_err.write_command("OnOff", 1, self.lock))
+        self.assertNotIn(0, inv_err._last_writes)
 
     def test_write_register_validation(self):
         client = FakeModbusClient()

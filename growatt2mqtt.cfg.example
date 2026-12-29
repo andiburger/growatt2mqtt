@@ -16,6 +16,10 @@ type = serial
 # Use 'ls /dev/serial/by-id/*' to find the stable path for your RS485 adapter
 port = /dev/ttyUSB0
 baudrate = 9600
+# Serial framing (defaults: 8N1 — change parity to E for 8E1 if required by your model)
+# parity = N
+# stopbits = 1
+# bytesize = 8
 
 # --- Settings for type = tcp ---
 # IP address of your ShineWiFi-X stick or RS485-to-TCP gateway
@@ -44,6 +48,8 @@ port = 1883
 # tls_insecure = false
 # Allow MQTT write commands to inverter holding registers (set false for monitoring-only):
 # allow_writes = true
+# Minimum seconds between repeated writes to the same register (protects inverter EEPROM; 0 to disable):
+# write_cooldown = 5
 topic = house/solar
 error_topic = house/solar/error
 # Enable Home Assistant MQTT Auto-Discovery (true/false)
