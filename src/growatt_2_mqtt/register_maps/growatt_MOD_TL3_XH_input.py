@@ -126,11 +126,11 @@ REG_INPUT_MOD_TL3_XH_MAP = {
     "DeratingMode": (86, 1, 1, "uint"),
     
     # 3093: Inverter Temperature - 0.1C
-    "TempInverter": (93, 1, 10, "uint"),
+    "TempInverter": (93, 1, 10, "int"),
     # 3094: IPM Temperature - 0.1C
-    "TempIPM": (94, 1, 10, "uint"),
+    "TempIPM": (94, 1, 10, "int"),
     # 3095: Boost Temperature - 0.1C
-    "TempBoost": (95, 1, 10, "uint"),
+    "TempBoost": (95, 1, 10, "int"),
 
     # 3105: Fault Main Code
     "FaultCode": (105, 1, 1, "uint"),

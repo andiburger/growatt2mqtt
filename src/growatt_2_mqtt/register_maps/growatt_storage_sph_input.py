@@ -82,10 +82,10 @@ REG_INPUT_SPH_MAP = {
     "Epv_Total": (91, 2, 10, "uint32"),
 
     # 93: Inverter Temp - 0.1C
-    "TempInverter": (93, 1, 10, "uint"),
+    "TempInverter": (93, 1, 10, "int"),
     
     # 94: IPM Temp - 0.1C
-    "TempIPM": (94, 1, 10, "uint"),
+    "TempIPM": (94, 1, 10, "int"),
     
     # 101: Real Output Percent - 1%
     "RealOPPercent": (101, 1, 1, "uint"),
@@ -124,7 +124,7 @@ REG_INPUT_SPH_STORAGE_MAP = {
     "P_LocalLoad_Total": (37, 2, 10, "uint32"),
 
     # 1040: Battery Temperature - 0.1C
-    "TempBattery": (40, 1, 10, "uint"),
+    "TempBattery": (40, 1, 10, "int"),
 
     # --- Energy Statistics ---
     # 1044-1045: Energy To User Today - 0.1kWh
@@ -166,7 +166,7 @@ REG_INPUT_SPH_STORAGE_MAP = {
     "BMS_SOC": (86, 1, 1, "uint"),
     "BMS_Vbat": (87, 1, 100, "uint"), # 0.01V
     "BMS_Ibat": (88, 1, 100, "int"),  # 0.01A
-    "BMS_Temp": (89, 1, 10, "uint"),  # 0.1C
+    "BMS_Temp": (89, 1, 10, "int"),  # 0.1C
     "BMS_SOH": (96, 1, 1, "uint"),
     
     # 1108: Max Cell Voltage - 0.001V
@@ -211,7 +211,7 @@ REG_INPUT_SPH_EXT_SYS_MAP = {
     "MinCellVolt_Ext": (76, 1, 1000, "uint"),
 
     # 1206: Max Cell Temp - 0.1C
-    "MaxCellTemp": (81, 1, 10, "uint"),
+    "MaxCellTemp": (81, 1, 10, "int"),
     # 1207: Min Cell Temp - 0.1C
-    "MinCellTemp": (82, 1, 10, "uint"),
+    "MinCellTemp": (82, 1, 10, "int"),
 }

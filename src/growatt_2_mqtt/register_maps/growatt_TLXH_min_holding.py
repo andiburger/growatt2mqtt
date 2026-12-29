@@ -82,9 +82,9 @@ REG_INPUT_APX_BDC_MAP = {
     # 4006 (Offset 6): Min Cell Voltage APX Cluster 1 - 0.001V
     "APX1_MinCellVolt": (6, 1, 1000, "uint"),
     # 4010 (Offset 10): Max Cell Temperature APX Cluster 1 - 0.1C
-    "APX1_MaxCellTemp": (10, 1, 10, "uint"),
+    "APX1_MaxCellTemp": (10, 1, 10, "int"),
     # 4011 (Offset 11): Min Cell Temperature APX Cluster 1 - 0.1C
-    "APX1_MinCellTemp": (11, 1, 10, "uint"),
+    "APX1_MinCellTemp": (11, 1, 10, "int"),
     # 4020 (Offset 20): APX Cluster 1 State of Health (SOH) - 1%
     "APX1_SOH": (20, 1, 1, "uint"),
     # 4021 (Offset 21): APX Cluster 1 Cycle Count

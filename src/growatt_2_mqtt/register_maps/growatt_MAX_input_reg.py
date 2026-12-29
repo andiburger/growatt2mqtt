@@ -122,9 +122,9 @@ REG_INPUT_MAX_MAP = {
     "Epv_Total": (91, 2, 10, "uint32"),
 
     # --- Temperatures & Internal ---
-    "TempInverter": (93, 1, 10, "uint"),
-    "TempIPM": (94, 1, 10, "uint"),
-    "TempBoost": (95, 1, 10, "uint"),
+    "TempInverter": (93, 1, 10, "int"),
+    "TempIPM": (94, 1, 10, "int"),
+    "TempBoost": (95, 1, 10, "int"),
     
     "VbusP": (98, 1, 10, "uint"),
     "VbusN": (99, 1, 10, "uint"),

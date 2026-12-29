@@ -307,7 +307,11 @@ class GrowattService:
                 return
 
             if msg.topic == "homeassistant/status":
-                self.discovery.set_ha_status(payload_str.lower())
+                status = payload_str.lower()
+                self.discovery.set_ha_status(status)
+                if status == "online":
+                    for item in self.inverters:
+                        item["cycles_since_settings"] = self.settings_interval
                 return
 
             if not self.allow_writes:
@@ -365,7 +369,13 @@ class GrowattService:
             inv_obj = self._resolve_inverter(target_inverter)
             if inv_obj is not None:
                 success = inv_obj.write_command(command, value, self.modbus_lock)
-                if not success:
+                if success:
+                    # Force immediate holding-register readback on next poll cycle
+                    for item in self.inverters:
+                        if item["obj"] is inv_obj:
+                            item["cycles_since_settings"] = self.settings_interval
+                            break
+                else:
                     self.log.warning(f"CMD {command} could not be executed.")
 
         except Exception as e:

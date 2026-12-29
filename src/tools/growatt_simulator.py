@@ -62,19 +62,25 @@ class Mic600Profile(BaseProfile):
         
         :param self: Description
         """
-        # dict for initial register values based on typical readings for a TL-X/MIC inverter
-        ir = {
+        # Contiguous zero-initialized blocks matching TL3X reads (0-124, 125-249)
+        ir = {i: 0 for i in range(250)}
+        ir.update({
             0: 1,       # Status: 1 = Normal
-            35: 6000,   # Pac (Aktuelle Leistung): 600.0 W
-            37: 2300,   # Vac (Netzspannung): 230.0 V
-            53: 50,     # E_Today: 5.0 kWh
-            55: 12000,  # E_Total: 1200.0 kWh
-            93: 350     # Temperatur: 35.0 °C
-        }
-        hr = {
+            35: 0,      # Pac high word (uint32, 0.1W)
+            36: 6000,   # Pac low word: 600.0 W
+            37: 5000,   # Fac: 50.00 Hz
+            38: 2300,   # Vac1: 230.0 V
+            53: 0,      # Eac_Today high word
+            54: 50,     # Eac_Today low word: 5.0 kWh
+            55: 0,      # Eac_Total high word
+            56: 12000,  # Eac_Total low word: 1200.0 kWh
+            93: 350,    # TempInverter: 35.0 °C
+        })
+        hr = {i: 0 for i in range(250)}
+        hr.update({
             0: 1,       # On/Off
-            3: 100      # Power Limit 100%
-        }
+            3: 100,     # Active Power Limit 100%
+        })
         return {"ir": ir, "hr": hr}
 
     def simulate_tick(self, context, slave_id, step):
@@ -88,9 +94,11 @@ class Mic600Profile(BaseProfile):
         """
         new_power = int(5500 + 500 * math.sin(step))
         new_volt = int(2300 + 10 * math.sin(step * 0.5))
-        
-        context[slave_id].setValues(4, 35, [new_power])
-        context[slave_id].setValues(4, 37, [new_volt])
+
+        high = (new_power >> 16) & 0xFFFF
+        low = new_power & 0xFFFF
+        context[slave_id].setValues(4, 35, [high, low])
+        context[slave_id].setValues(4, 38, [new_volt])
         log.debug(f"[{self.name}] Updated: Power={new_power/10}W, Volt={new_volt/10}V")
 
 
@@ -104,15 +112,28 @@ class ModHybridProfile(BaseProfile):
         
         :param self: Description
         """
-        ir = {
-            3000: 1,       # status 1 = Normal
-            3004: 45000,   # Pac: 4500.0 W
-            3125: 550,     # SOC Battery: 55.0%
-            3144: 1        # battery status: 1 = Charging
-        }
-        hr = {
-            3000: 1        # register for on/off control
-        }
+        # Contiguous zero-initialized blocks matching MOD-XH reads (IR 3000-3249, HR 0-99 & 3000-3099)
+        ir = {i: 0 for i in range(3000, 3250)}
+        ir.update({
+            3000: 1,      # InverterStatus: 1 = Normal
+            3001: 0,      # PpvInput high word (uint32, 0.1W)
+            3002: 45000,  # PpvInput low word: 4500.0 W
+            3003: 3500,   # Vpv1: 350.0 V
+            3023: 0,      # Pac high word (int32, 0.1W)
+            3024: 45000,  # Pac low word: 4500.0 W
+            3025: 5000,   # Fac: 50.00 Hz
+            3026: 2300,   # Vac1: 230.0 V
+            3093: 250,    # TempInverter: 25.0 °C
+            3171: 55,     # SOC: 55% (1% scale)
+        })
+        hr = {i: 0 for i in range(100)}
+        hr.update({i: 0 for i in range(3000, 3100)})
+        hr.update({
+            0: 1,         # OnOff
+            3047: 100,    # BatChargePowerLimit (%)
+            3048: 100,    # BatDischargePowerLimit (%)
+            3049: 0,      # ACChargeEnable
+        })
         return {"ir": ir, "hr": hr}
 
     def simulate_tick(self, context, slave_id, step):
@@ -125,12 +146,14 @@ class ModHybridProfile(BaseProfile):
         :param step: Description
         """
         # simulates soc and power changes for a hybrid inverter
-        new_soc = int(500 + 200 * math.sin(step * 0.1)) # SOC varies between 50% and 70%
+        new_soc = int(50 + 20 * math.sin(step * 0.1))  # SOC varies between 30% and 70%
         new_power = int(45000 + 2000 * math.cos(step))
-        
-        context[slave_id].setValues(4, 3004, [new_power])
-        context[slave_id].setValues(4, 3125, [new_soc])
-        log.debug(f"[{self.name}] Updated: Power={new_power/10}W, SOC={new_soc/10}%")
+
+        high = (new_power >> 16) & 0xFFFF
+        low = new_power & 0xFFFF
+        context[slave_id].setValues(4, 3023, [high, low])
+        context[slave_id].setValues(4, 3171, [new_soc])
+        log.debug(f"[{self.name}] Updated: Power={new_power/10}W, SOC={new_soc}%")
 
 
 # registry for available profiles
@@ -188,11 +211,17 @@ class GrowattSimulator:
         sim_thread.start()
 
         log.info(f"Starte seriellen Modbus Server auf {port}...")
+        try:
+            from pymodbus import FramerType
+
+            rtu_framer = FramerType.RTU
+        except ImportError:
+            rtu_framer = "rtu"
         StartSerialServer(
             context=self.context,
             port=port,
             baudrate=baudrate,
-            framer='rtu',
+            framer=rtu_framer,
             stopbits=1,
             bytesize=8,
             parity='N'

@@ -229,29 +229,42 @@ class TestGrowattService(unittest.TestCase):
         inv1 = MagicMock()
         inv1.name = "mod_xh"
         inv1.write_command.return_value = True
-        svc.inverters = [{"obj": inv1}]
+        svc.inverters = [{"obj": inv1, "cycles_since_settings": 0}]
         if multi:
             inv2 = MagicMock()
             inv2.name = "mic_600"
             inv2.write_command.return_value = True
-            svc.inverters.append({"obj": inv2})
+            svc.inverters.append({"obj": inv2, "cycles_since_settings": 0})
             return svc, inv1, inv2
         return svc, inv1, None
 
     def test_on_message_valid_and_security_rejections(self):
         svc, inv1, _ = self._setup_message_service()
 
-        # HA status
+        # HA status offline -> online forces immediate settings/discovery refresh
         svc.on_message(None, None, FakeMQTTMessage("homeassistant/status", b"offline"))
         self.assertEqual(svc.discovery.ha_status, "offline")
+        svc.inverters[0]["cycles_since_settings"] = 0
+        svc.on_message(None, None, FakeMQTTMessage("homeassistant/status", b"online"))
+        self.assertEqual(svc.discovery.ha_status, "online")
+        self.assertEqual(svc.inverters[0]["cycles_since_settings"], svc.settings_interval)
 
-        # Valid JSON /set
+        # Valid JSON /set triggers immediate settings readback on next poll cycle
+        svc.inverters[0]["cycles_since_settings"] = 0
         svc.on_message(
             None,
             None,
             FakeMQTTMessage("house/solar/set", b'{"command": "BatDischargePowerLimit", "value": 50.0}'),
         )
         inv1.write_command.assert_called_with("BatDischargePowerLimit", 50, svc.modbus_lock)
+        self.assertEqual(svc.inverters[0]["cycles_since_settings"], svc.settings_interval)
+
+        # Failed write does NOT bump cycles_since_settings
+        svc.inverters[0]["cycles_since_settings"] = 0
+        inv1.write_command.return_value = False
+        svc.on_message(None, None, FakeMQTTMessage("house/solar/control/OnOff", b"1"))
+        self.assertEqual(svc.inverters[0]["cycles_since_settings"], 0)
+        inv1.write_command.return_value = True
 
         # Valid /control/<CMD>
         inv1.write_command.reset_mock()

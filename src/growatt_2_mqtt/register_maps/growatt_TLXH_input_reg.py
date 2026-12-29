@@ -161,9 +161,9 @@ REG_INPUT_MAP = {
     "Vbus": (92, 1, 10, "uint"),
 
     # 3093-3095: Temperatures (0.1C)
-    "Temp_Inverter": (93, 1, 10, "uint"),
-    "Temp_IPM": (94, 1, 10, "uint"),
-    "Temp_Boost": (95, 1, 10, "uint"),
+    "Temp_Inverter": (93, 1, 10, "int"),
+    "Temp_IPM": (94, 1, 10, "int"),
+    "Temp_Boost": (95, 1, 10, "int"),
 
     # 3101: Real Output Percent (1%)
     "RealOPPercent": (101, 1, 1, "uint"),
@@ -253,7 +253,7 @@ REG_INPUT_BAT_MAP = {
     "BMS_Ibat": (92, 1, 100, "int"),
 
     # 3218: BMS Temperature - 0.1C
-    "BMS_Temp": (93, 1, 10, "uint"),
+    "BMS_Temp": (93, 1, 10, "int"),
 
     # 3222: BMS SOH - 1%
     "SOH": (97, 1, 1, "uint"),
