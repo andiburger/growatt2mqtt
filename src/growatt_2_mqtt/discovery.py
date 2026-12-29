@@ -77,6 +77,41 @@ class HADiscoveryManager:
         # Generic fallback for unknown numbers
         return None, None, "measurement"
 
+    def publish_connectivity_discovery(self, inverter_name, model):
+        """
+        Publishes a Home Assistant binary_sensor discovery config tracking whether
+        the inverter itself is responding on Modbus (Online/Offline).
+        """
+        if self.ha_status != "online":
+            return
+
+        cache_key = f"{inverter_name}_connectivity"
+        if cache_key in self.published_components:
+            return
+
+        safe_name = inverter_name.replace(" ", "_").lower()
+        device_info = {
+            "identifiers": [f"growatt_{safe_name}"],
+            "name": f"Growatt {inverter_name}",
+            "manufacturer": "Growatt",
+            "model": model,
+        }
+        payload = {
+            "name": f"{inverter_name} Connectivity",
+            "unique_id": f"growatt_{safe_name}_connectivity",
+            "state_topic": f"{self.base_topic}/{safe_name}/connectivity",
+            "payload_on": "ON",
+            "payload_off": "OFF",
+            "device_class": "connectivity",
+            "entity_category": "diagnostic",
+            "availability_topic": f"{self.base_topic}/availability",
+            "device": device_info,
+        }
+        config_topic = f"homeassistant/binary_sensor/{safe_name}/connectivity/config"
+        self.mqtt.publish(config_topic, json.dumps(payload), retain=True)
+        self.published_components.add(cache_key)
+        log.info(f"Published HA connectivity discovery for '{inverter_name}'.")
+
     def _guess_setting_properties(self, key):
         """
         Infers unit and device class for read-only holding register (diagnostic) sensors.
