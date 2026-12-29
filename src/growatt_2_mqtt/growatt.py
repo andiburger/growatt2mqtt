@@ -446,7 +446,9 @@ class Growatt:
     Main class to control and read data from Growatt Inverters via Modbus RTU.
     """
 
-    def __init__(self, client, name, unit, model, log=None, request_delay=0.0):
+    def __init__(
+        self, client, name, unit, model, log=None, request_delay=0.0, write_cooldown=5.0
+    ):
         """
         Initialize the inverter object.
 
@@ -456,12 +458,15 @@ class Growatt:
         :param model: Model variant, e.g., "TL-XH", "MOD-XH", or "VPP"
         :param log: Optional logger (if None, a default logger will be created)
         :param request_delay: Optional delay in seconds after each register block read (e.g. 0.5s for ShineWiFi-X TCP)
+        :param write_cooldown: Minimum seconds between repeated writes to the same register (0 to disable)
         """
         self.client = client
         self.name = name
         self.unit = unit
         self.model = model
         self.request_delay = request_delay
+        self.write_cooldown = max(0.0, float(write_cooldown))
+        self._last_writes = {}
         self.offline_counter = 0
         self.is_sleeping = False
         self.last_data = {}
@@ -1202,12 +1207,24 @@ class Growatt:
 
         try:
             with lock:
+                if self.write_cooldown > 0 and register in self._last_writes:
+                    last_ts, _ = self._last_writes[register]
+                    elapsed = time.monotonic() - last_ts
+                    if elapsed < self.write_cooldown:
+                        self.log.warning(
+                            f"{self.name}: Throttling rapid write for CMD '{command}' "
+                            f"(Reg {register}) — last write was {elapsed:.1f}s ago "
+                            f"(cooldown {self.write_cooldown}s) to protect EEPROM."
+                        )
+                        return False
                 if hasattr(self.client, "connected") and not self.client.connected:
                     self.client.connect()
                 # Modbus Function Code 06 (Write Single Register)
                 response = self._call_modbus(
                     self.client.write_register, address=register, value=raw_value
                 )
+                if not _is_modbus_error(response):
+                    self._last_writes[register] = (time.monotonic(), value)
             if _is_modbus_error(response):
                 self.log.error(
                     f"Modbus Write Error of CMD {command} (Reg {register}): {response}"

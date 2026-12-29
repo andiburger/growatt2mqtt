@@ -230,6 +230,11 @@ Supported write commands depend on your `protocol_version`:
 * **`MOD-XH`**: `OnOff`, `BatChargePowerLimit`, `BatDischargePowerLimit`, `ACChargeEnable`
 * **`VPP`**: `ControlAuthority`, `OnOffCommand`, `RemotePowerControlEnable`, `RemotePowerControlChargingTime`, `RemoteChargeDischargePower`, `ACChargingEnable`, `ExportLimitationEnable`, `ExportLimitationPowerRate`
 
+**Safety Guards:**
+* Set `allow_writes = false` under `[mqtt]` to run strictly read-only (recommended while initially validating values against ShinePhone / the inverter display).
+* Commands are strictly allowlisted and bounds-checked before Modbus FC06 writes (with automatic two's-complement encoding for negative VPP rates).
+* `write_cooldown = 5` (default: 5 seconds per register) throttles rapid repeated writes to protect the inverter's EEPROM from runaway automations. Set to `0` to disable.
+
 ## 🛠 Simulated Environment (For Developers)
 If you want to develop, test, or build dashboards while the sun is down (and your real inverter is offline), you can use the built-in Modbus simulator. It creates a virtual serial tunnel and feeds realistic, fluctuating data to the bridge.
 
@@ -338,10 +343,27 @@ Use one of the following shortcodes in your config file to load the correct regi
 
 Note: If you are unsure, start with `TL3X` for pure PV inverters, `MOD-XH` / `TL-XH` for modern battery-ready systems over RS485, or `VPP` when connecting to a ShineWiFi-X stick with Modbus TCP port 502 enabled.
 
+## 🔌 RS485 Wiring & Hardware Notes
+
+> **Safety:** Always disconnect AC, PV, and battery power and wait the discharge time specified in your inverter manual (up to 20 minutes on several MIC/MIN/MOD models) before opening connectors. Always verify pinouts against the exact manual revision for your unit.
+
+* **Never share the Smart Meter or Battery RS485 pair.** Modbus RTU allows only one master per bus — on the meter pair the inverter is the master, so connecting a second adapter causes collisions and lost meter readings.
+* **Default Modbus Addresses:** Inverters default to unit ID `1`. Typical smart-meter addresses on `MOD-XH`: Growatt TPM-CT-G = `1`, Eastron = `2`, CHINT = `4`.
+
+| Inverter Series | Monitoring Port Pins (A / B) | Do NOT Use (Reserved) |
+| :-------------- | :--------------------------- | :-------------------- |
+| MIC 600–3300TL-X / MIN 2500–6000TL-X | `3 (A1) / 4 (B1)` | `7 / 8` (meter) |
+| MIN 7–10KTL-X2 | `1 (A1) / 2 (B1)` (4-pin) or `3 (A1) / 4 (B1)` (16-pin) | meter pins |
+| MIN 2500–6000TL-XH / XH2 | SYS COM `3 (A2) / 4 (B2)` | `5 / 6` (meter), `7 / 8` (battery) |
+| MOD 3–10KTL3-XH / MID TL3-XH | `3 (A1) / 4 (B1)` | `5 / 6` (meter), `7 / 8` (battery) |
+| MOD 3–15KTL3-X3 | `1 (A1) / 2 (B1)` | `3 / 4` (meter) |
+| SPH BL-UP / BH-UP | `485-1` RJ45 `5 (A) / 1 (B)` | Meter 2 / battery port; note LCD `RS485 Setting` defaults to `unused` (switch to `VPP` or `Shinemaster`) |
+| WIT 4–15K-HU | RS485 IN/OUT RJ45 `5 (A) / 4 (B)` | BMS / METER ports |
+
 ## Troubleshooting
 If you receive no data or errors:
 
-+ **RS485 Serial:** Check your wiring (A to A, B to B on RS485) and verify the `unit` ID (default is usually `1`).
++ **RS485 Serial:** Check your wiring (A to A, B to B on RS485) and verify the `unit` ID (default is usually `1`). If `9600 8N1` gets no reply, try `baudrate = 38400` or `parity = E` (`8E1`) in `[serial]`.
 + **ShineWiFi-X / Modbus TCP:**
   + Make sure TCP port `502` is open on the stick's IP (e.g., `nc -zv <stick-ip> 502`).
   + If requests time out or fail to decode, switch `framer` between `socket` (standard Modbus TCP, used by official Growatt VPP firmware on ShineWiFi-X) and `rtu` (Modbus RTU over TCP, used by transparent RS485-to-TCP gateways).

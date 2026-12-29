@@ -93,6 +93,10 @@ class TestGrowattService(unittest.TestCase):
             mock_serial.return_value.connect.return_value = True
             svc._setup_modbus()
             mock_serial.assert_called_once()
+            _, kwargs = mock_serial.call_args
+            self.assertEqual(kwargs["parity"], "N")
+            self.assertEqual(kwargs["stopbits"], 1)
+            self.assertEqual(kwargs["bytesize"], 8)
 
         tcp_cfg = BASE_CFG.replace("type = serial", "type = tcp\nhost = 10.0.0.5\ntcp_port = 502\nframer = rtu")
         svc_tcp = self._make_service(tcp_cfg)
@@ -119,6 +123,36 @@ class TestGrowattService(unittest.TestCase):
         finally:
             if orig_framer is not None:
                 orig_pymodbus.FramerType = orig_framer
+
+    def test_setup_modbus_serial_custom_and_invalid_framing(self):
+        custom_cfg = BASE_CFG.replace(
+            "baudrate = 9600",
+            "baudrate = 38400\nparity = e\nstopbits = 2\nbytesize = 7",
+        )
+        svc_custom = self._make_service(custom_cfg)
+        with patch("growatt_2_mqtt.main.ModbusSerialClient") as mock_serial:
+            mock_serial.return_value.connect.return_value = True
+            svc_custom._setup_modbus()
+            _, kwargs = mock_serial.call_args
+            self.assertEqual(kwargs["baudrate"], 38400)
+            self.assertEqual(kwargs["parity"], "E")
+            self.assertEqual(kwargs["stopbits"], 2)
+            self.assertEqual(kwargs["bytesize"], 7)
+
+        invalid_cfg = BASE_CFG.replace(
+            "baudrate = 9600",
+            "baudrate = 9600\nparity = X\nstopbits = 9\nbytesize = 5",
+        )
+        svc_invalid = self._make_service(invalid_cfg)
+        with patch("growatt_2_mqtt.main.ModbusSerialClient") as mock_serial:
+            mock_serial.return_value.connect.return_value = True
+            with self.assertLogs("GrowattService", level="WARNING") as cm:
+                svc_invalid._setup_modbus()
+            self.assertEqual(len(cm.output), 3)
+            _, kwargs = mock_serial.call_args
+            self.assertEqual(kwargs["parity"], "N")
+            self.assertEqual(kwargs["stopbits"], 1)
+            self.assertEqual(kwargs["bytesize"], 8)
 
     def test_setup_mqtt_tls_auth_and_failure(self):
         tls_cfg = BASE_CFG.replace(
@@ -290,20 +324,25 @@ class TestGrowattService(unittest.TestCase):
         )
 
     def test_init_inverters(self):
-        multi_cfg = BASE_CFG + """
+        multi_cfg = (
+            BASE_CFG.replace("discovery = true", "discovery = true\nwrite_cooldown = 12")
+            + """
 [inverters.mic_600]
 unit = 2
 measurement = mic
 protocol_version = TL3X
 """
+        )
         svc = self._make_service(multi_cfg)
         svc.client_modbus = MagicMock()
         svc._init_inverters()
         self.assertEqual(len(svc.inverters), 2)
         self.assertEqual(svc.inverters[0]["obj"].name, "mod_xh")
         self.assertEqual(svc.inverters[0]["obj"].unit, 1)
+        self.assertEqual(svc.inverters[0]["obj"].write_cooldown, 12.0)
         self.assertEqual(svc.inverters[1]["obj"].name, "mic_600")
         self.assertEqual(svc.inverters[1]["obj"].unit, 2)
+        self.assertEqual(svc.inverters[1]["obj"].write_cooldown, 12.0)
         self.assertEqual(svc.inverters[0]["error_until"], 0.0)
 
     def test_run_loop_online_sleep_error_and_shutdown(self):

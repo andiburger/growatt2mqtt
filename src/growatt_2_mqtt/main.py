@@ -41,6 +41,7 @@ class GrowattService:
         self.client_modbus = None
         self.client_mqtt = None
         self.request_delay = 0.0
+        self.write_cooldown = 5.0
         self.allow_writes = True
         self.stop_event = threading.Event()
         self.inverters: List[Dict[str, Any]] = []
@@ -74,6 +75,9 @@ class GrowattService:
             self.settings_interval = self.settings.getint("time", "settings_interval")
         self.allow_writes = self.settings.getboolean(
             "mqtt", "allow_writes", fallback=True
+        )
+        self.write_cooldown = max(
+            0.0, self.settings.getfloat("mqtt", "write_cooldown", fallback=5.0)
         )
         self.log.setLevel(logging.getLevelName(log_level_str))
         self.log.info(f"Configuration loaded from {self.config_path}")
@@ -124,9 +128,34 @@ class GrowattService:
         else:
             port = self.settings.get("serial", "port", fallback="/dev/ttyUSB0")
             baud = self.settings.getint("serial", "baudrate", fallback=9600)
-            self.log.info(f"Connecting to Modbus RTU on {port} ({baud} baud)...")
+            parity = self.settings.get("serial", "parity", fallback="N").strip().upper()
+            if parity not in ("N", "E", "O"):
+                self.log.warning(
+                    f"Invalid serial parity '{parity}' in config; falling back to 'N' (8N1)."
+                )
+                parity = "N"
+            stopbits = self.settings.getint("serial", "stopbits", fallback=1)
+            if stopbits not in (1, 2):
+                self.log.warning(
+                    f"Invalid serial stopbits '{stopbits}' in config; falling back to 1."
+                )
+                stopbits = 1
+            bytesize = self.settings.getint("serial", "bytesize", fallback=8)
+            if bytesize not in (7, 8):
+                self.log.warning(
+                    f"Invalid serial bytesize '{bytesize}' in config; falling back to 8."
+                )
+                bytesize = 8
+            self.log.info(
+                f"Connecting to Modbus RTU on {port} ({baud} baud, {bytesize}{parity}{stopbits})..."
+            )
             self.client_modbus = ModbusSerialClient(
-                port=port, baudrate=baud, stopbits=1, parity="N", bytesize=8, timeout=3
+                port=port,
+                baudrate=baud,
+                stopbits=stopbits,
+                parity=parity,
+                bytesize=bytesize,
+                timeout=3,
             )
 
         if not self.client_modbus.connect():
@@ -358,6 +387,7 @@ class GrowattService:
                 unit,
                 model,
                 request_delay=self.request_delay,
+                write_cooldown=self.write_cooldown,
             )
 
             self.inverters.append(
