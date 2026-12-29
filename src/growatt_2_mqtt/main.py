@@ -173,6 +173,9 @@ class GrowattService:
             self.client_mqtt.publish(
                 availability_topic, payload="online", qos=0, retain=True
             )
+            # Re-publish per-inverter connectivity state after reconnect
+            for item in self.inverters:
+                item["connectivity_state"] = None
         else:
             self.log.error(f"MQTT connection failed with code {rc}")
 
@@ -251,8 +254,26 @@ class GrowattService:
                     "measurement": measurement,
                     "error_sleep": 0,
                     "cycles_since_settings": 999,  # Force immediate read on start
+                    "was_sleeping": False,
+                    "connectivity_state": None,
                 }
             )
+
+    def _publish_connectivity(self, item: Dict[str, Any], is_online: bool):
+        """Publishes retained per-inverter Modbus connectivity state (ON/OFF) on change."""
+        inv: Growatt = item["obj"]
+        safe_name = inv.name.replace(" ", "_").lower()
+        state = "ON" if is_online else "OFF"
+        if item["connectivity_state"] != state:
+            topic = f"{self.mqtt_topic}/{safe_name}/connectivity"
+            try:
+                self.client_mqtt.publish(topic, payload=state, qos=0, retain=True)
+                item["connectivity_state"] = state
+                self.log.info(f"Published connectivity for {inv.name}: {state}")
+            except Exception as e:
+                self.log.error(
+                    f"Failed to publish connectivity for {inv.name}: {e}"
+                )
 
     def run(self):
         """Main loop of the service."""
@@ -284,15 +305,39 @@ class GrowattService:
                         item["cycles_since_settings"] += 1
 
                         if not data:
-                            # No data (Inverter offline or Com error)
+                            # Inverter offline/sleeping or temporary communication error
+                            if inv.is_sleeping:
+                                if discovery:
+                                    self.discovery.publish_connectivity_discovery(
+                                        inv.name, inv.model
+                                    )
+                                self._publish_connectivity(item, False)
+                                if not item["was_sleeping"]:
+                                    item["was_sleeping"] = True
+                                    sleep_data = inv.get_sleeping_data()
+                                    if sleep_data:
+                                        sleep_payload = {
+                                            "time": int(time.time()),
+                                            "measurement": item["measurement"],
+                                            "fields": sleep_data,
+                                        }
+                                        self._publish(self.mqtt_topic, sleep_payload)
+                                        self.log.info(
+                                            f"{inv.name}: Entered night/sleep mode; zeroed live values."
+                                        )
                             continue
 
                         any_inverter_online = True
-                        # Trigger Discovery for Live Data
+                        item["was_sleeping"] = False
+                        # Trigger Discovery for Connectivity & Live Data
                         if discovery:
+                            self.discovery.publish_connectivity_discovery(
+                                inv.name, inv.model
+                            )
                             self.discovery.publish_discovery(
                                 inv.name, inv.model, data.keys(), is_settings=False
                             )
+                        self._publish_connectivity(item, True)
 
                         # 2. Read Settings / Holding Registers (Interval based)
                         if (
@@ -302,10 +347,7 @@ class GrowattService:
                                 inv.read_settings()
                             )  # The new method from growatt.py
                             if settings:
-                                self._publish(
-                                    f"{self.mqtt_topic}/settings", settings, retain=True
-                                )
-                                self.log.debug(f"Published settings for {inv.name}")
+                                # Publish discovery before /settings so stale entities are cleared first
                                 if discovery:
                                     self.discovery.publish_discovery(
                                         inv.name,
@@ -317,6 +359,10 @@ class GrowattService:
                                     self.log.debug(
                                         f"Published discovery for {inv.name}"
                                     )
+                                self._publish(
+                                    f"{self.mqtt_topic}/settings", settings, retain=True
+                                )
+                                self.log.debug(f"Published settings for {inv.name}")
                             item["cycles_since_settings"] = 0
 
                         # 3. Prepare and Send Data

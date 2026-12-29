@@ -370,6 +370,62 @@ def parse_inverter_status(value):
     return status, mode
 
 
+def _is_live_zeroable_key(key: str) -> bool:
+    """
+    Returns True for instantaneous electrical measurement keys (W/VA/var/V/A/Hz/%)
+    that should be zeroed when an inverter enters night/sleep mode.
+    Cumulative/daily energy counters, work time, SOC/SOH, battery voltage,
+    temperatures, and status/metadata fields are preserved.
+    """
+    key_upper = key.upper()
+
+    if key_upper in ("TOTALPOWERTOUSER", "TOTALPOWERTOGRID"):
+        return False
+
+    excluded_substrings = (
+        "ENERGY",
+        "TODAY",
+        "DAILY",
+        "CUMULATIVE",
+        "TIME",
+        "SOC",
+        "SOH",
+        "TEMP",
+        "PRIORITY",
+        "PACK",
+        "PROTECT",
+        "CAPACITY",
+        "FCC",
+        "CYCLE",
+        "COUNT",
+        "TYPE",
+        "STATUS",
+        "MODE",
+        "FAULT",
+        "WARN",
+        "DERATING",
+        "CODE",
+        "TEXT",
+        "ISO",
+        "IPF",
+        "VBAT",
+        "BATTERYVOLTAGE",
+    )
+    if any(x in key_upper for x in excluded_substrings):
+        return False
+
+    if key_upper.startswith("E") and not key_upper.startswith("EPS_"):
+        return False
+
+    if key_upper.startswith(("P", "QAC", "SAC", "V", "I", "F", "EPS_")):
+        return True
+
+    return any(
+        x in key_upper
+        for x in ("POWER", "VOLT", "CURRENT", "FREQ", "LOADPERCENT", "REALOPPERCENT")
+    )
+
+
 class Growatt:
     """
     Main class to control and read data from Growatt Inverters via Modbus RTU.
@@ -393,7 +449,59 @@ class Growatt:
         self.request_delay = request_delay
         self.offline_counter = 0
         self.is_sleeping = False
+        self.last_data = {}
         self.log = log or logging.getLogger(f"Growatt_{name}")
+
+    def _record_offline(self, start_reg, err):
+        """Tracks consecutive failed register reads and enters night/sleep mode after 5 failures."""
+        self.offline_counter += 1
+        if self.offline_counter < 5:
+            self.log.warning(
+                f"{self.name}: Modbus Error reading block {start_reg} (Attempt {self.offline_counter}/5): {err}"
+            )
+        elif self.offline_counter == 5:
+            self.is_sleeping = True
+            self.log.info(
+                f"{self.name}: Inverter seems to be offline (Night Mode). Suppressing further errors."
+            )
+        else:
+            self.log.debug(f"{self.name}: Inverter still sleeping... ({err})")
+
+    def get_sleeping_data(self):
+        """
+        Builds a sleep-state snapshot from the last valid live poll by zeroing
+        instantaneous electrical readings while keeping energy totals, work time,
+        battery state, and temperatures intact.
+        Returns {} if no valid poll has been recorded yet (e.g. restart at night).
+        """
+        if not self.last_data:
+            return {}
+
+        sleep_data = self.last_data.copy()
+        for key, value in sleep_data.items():
+            if _is_live_zeroable_key(key):
+                if isinstance(value, int) and not isinstance(value, bool):
+                    sleep_data[key] = 0
+                else:
+                    sleep_data[key] = 0.0
+
+        sleep_data["InverterStatus"] = 0
+        if "StatusText" in sleep_data:
+            sleep_data["StatusText"] = "Offline/Sleeping"
+        if "StatusVal" in sleep_data:
+            sleep_data["StatusVal"] = "Offline/Sleeping"
+        if "StatusMode" in sleep_data:
+            sleep_data["StatusMode"] = "Offline/Sleeping"
+        if "FaultCode" in sleep_data:
+            sleep_data["FaultCode"] = 0
+        if "FaultText" in sleep_data:
+            sleep_data["FaultText"] = "None"
+        if "DeratingMode" in sleep_data:
+            sleep_data["DeratingMode"] = 0
+        if "DeratingText" in sleep_data:
+            sleep_data["DeratingText"] = "No Derating"
+
+        return sleep_data
 
     def _call_modbus(self, method, **kwargs):
         """
@@ -419,14 +527,9 @@ class Growatt:
             block1 = self._read_block(
                 0, 100, REG_HOLDING_MOD_TL3_XH_MAP, is_input_reg=False
             )
-            if self.is_sleeping:
-                # inverter is likely in night mode/offline, return minimal data to avoid errors
-                return {
-                    "InverterStatus": 0,  # 0 = Waiting / Offline
-                    "StatusText": "Offline/Sleeping",
-                }
-            if block1:
-                data.update(block1)
+            if block1 is None or self.is_sleeping:
+                return {}
+            data.update(block1)
 
             # Block 2: Advanced Settings (3000-3124)
             block2 = self._read_block(
@@ -443,14 +546,9 @@ class Growatt:
 
             # Block 1: 0-99 (Basic settings)
             block1 = self._read_block(0, 100, REG_HOLDING_MAX_MAP, is_input_reg=False)
-            if self.is_sleeping:
-                # inverter is likely in night mode/offline, return minimal data to avoid errors
-                return {
-                    "InverterStatus": 0,  # 0 = Waiting / Offline
-                    "StatusText": "Offline/Sleeping",
-                }
-            if block1:
-                data.update(block1)
+            if block1 is None or self.is_sleeping:
+                return {}
+            data.update(block1)
 
             # Block 2: 125-249 (Advanced settings)
             block2 = self._read_block(
@@ -468,14 +566,9 @@ class Growatt:
             block1 = self._read_block(
                 0, 100, REG_HOLDING_TLXH_MIN_MAP, is_input_reg=False
             )
-            if self.is_sleeping:
-                # inverter is likely in night mode/offline, return minimal data to avoid errors
-                return {
-                    "InverterStatus": 0,  # 0 = Waiting / Offline
-                    "StatusText": "Offline/Sleeping",
-                }
-            if block1:
-                data.update(block1)
+            if block1 is None or self.is_sleeping:
+                return {}
+            data.update(block1)
 
             # Block 2: Advanced & Time (3000-3100)
             block2 = self._read_block(
@@ -506,14 +599,9 @@ class Growatt:
 
             # Block 1: Basic Inverter Settings (0-100)
             block1 = self._read_block(0, 100, REG_HOLDING_MIX_MAP, is_input_reg=False)
-            if self.is_sleeping:
-                # inverter is likely in night mode/offline, return minimal data to avoid errors
-                return {
-                    "InverterStatus": 0,  # 0 = Waiting / Offline
-                    "StatusText": "Offline/Sleeping",
-                }
-            if block1:
-                data.update(block1)
+            if block1 is None or self.is_sleeping:
+                return {}
+            data.update(block1)
 
             # Block 2: Storage & Strategy Settings (1000-1100)
             block2 = self._read_block(
@@ -528,14 +616,9 @@ class Growatt:
 
             # Block 1: Basic Settings (0-100)
             block1 = self._read_block(0, 100, REG_HOLDING_SPA_MAP, is_input_reg=False)
-            if self.is_sleeping:
-                # inverter is likely in night mode/offline, return minimal data to avoid errors
-                return {
-                    "InverterStatus": 0,  # 0 = Waiting / Offline
-                    "StatusText": "Offline/Sleeping",
-                }
-            if block1:
-                data.update(block1)
+            if block1 is None or self.is_sleeping:
+                return {}
+            data.update(block1)
 
             # Block 2: Storage Strategy (1000-1100)
             block2 = self._read_block(
@@ -550,14 +633,9 @@ class Growatt:
 
             # Block 1: Basic Settings (0-100)
             block1 = self._read_block(0, 100, REG_HOLDING_SPH_MAP, is_input_reg=False)
-            if self.is_sleeping:
-                # inverter is likely in night mode/offline, return minimal data to avoid errors
-                return {
-                    "InverterStatus": 0,  # 0 = Waiting / Offline
-                    "StatusText": "Offline/Sleeping",
-                }
-            if block1:
-                data.update(block1)
+            if block1 is None or self.is_sleeping:
+                return {}
+            data.update(block1)
 
             # Block 2: Hybrid Strategy (1000-1100)
             block2 = self._read_block(
@@ -573,10 +651,9 @@ class Growatt:
             block1 = self._read_block(
                 30000, 100, REG_HOLDING_VPP_30000_MAP, is_input_reg=False
             )
-            if self.is_sleeping:
-                return {"InverterStatus": 0, "StatusText": "Offline/Sleeping"}
-            if block1:
-                data.update(block1)
+            if block1 is None or self.is_sleeping:
+                return {}
+            data.update(block1)
 
             block2 = self._read_block(
                 30100, 100, REG_HOLDING_VPP_30100_MAP, is_input_reg=False
@@ -632,18 +709,7 @@ class Growatt:
                 time.sleep(self.request_delay)
 
             if _is_modbus_error(rr):
-                self.offline_counter += 1
-                if self.offline_counter < 5:
-                    self.log.warning(
-                        f"{self.name}: Modbus Error reading block {start_reg} (Attempt {self.offline_counter}/5): {rr}"
-                    )
-                elif self.offline_counter == 5:
-                    self.is_sleeping = True
-                    self.log.info(
-                        f"{self.name}: Inverter seems to be offline (Night Mode). Suppressing further errors."
-                    )
-                else:
-                    self.log.debug(f"{self.name}: Inverter still sleeping... ({rr})")
+                self._record_offline(start_reg, rr)
                 return None
             if self.offline_counter > 0:
                 self.log.info(
@@ -653,16 +719,22 @@ class Growatt:
             self.is_sleeping = False
             # Parse raw data using the register map
             return self._parse_registers(rr, start_reg, map_ref)
+        except ModbusException as e:
+            self._record_offline(start_reg, e)
+            return None
         except Exception as e:
-            self.log.warning(
-                f"Connection hiccup reading block {start_reg}: {e} -> Resetting connection..."
-            )
-            try:
-                self.client.close()
-                time.sleep(1.0)
-                self.client.connect()
-            except Exception:
-                pass
+            was_sleeping = self.is_sleeping
+            self._record_offline(start_reg, e)
+            if not was_sleeping:
+                self.log.warning(
+                    f"Connection hiccup reading block {start_reg}: {e} -> Resetting connection..."
+                )
+                try:
+                    self.client.close()
+                    time.sleep(1.0)
+                    self.client.connect()
+                except Exception:
+                    pass
             return None
 
     def _parse_registers(self, row, base_index, reg_map):
@@ -820,14 +892,9 @@ class Growatt:
         if (self.model == "TL-XH" or self.model == "TL_X") and MAP_TLXH_3000:
             # Block 1: Inverter Data (3000-3124) -> 125 Registers
             block1 = self._read_block(3000, 125, MAP_TLXH_3000, is_input_reg=True)
-            if self.is_sleeping:
-                # inverter is likely in night mode/offline, return minimal data to avoid errors
-                return {
-                    "InverterStatus": 0,  # 0 = Waiting / Offline
-                    "StatusText": "Offline/Sleeping",
-                }
-            if block1:
-                data.update(block1)
+            if block1 is None:
+                return {}
+            data.update(block1)
             if self.model == "TL-XH":
                 # Block 2: Battery Data (3125-3249) -> 125 Registers
                 # Reads Battery/BMS data specifically for XH series
@@ -840,14 +907,9 @@ class Growatt:
         elif self.model == "TL3X" and MAP_TL3X_0:
             # Block 1: Basic Data (0-124)
             block1 = self._read_block(0, 125, MAP_TL3X_0, is_input_reg=True)
-            if self.is_sleeping:
-                # inverter is likely in night mode/offline, return minimal data to avoid errors
-                return {
-                    "InverterStatus": 0,  # 0 = Waiting / Offline
-                    "StatusText": "Offline/Sleeping",
-                }
-            if block1:
-                data.update(block1)
+            if block1 is None:
+                return {}
+            data.update(block1)
             # Block 2: String & PID Data (125-249)
             block2 = self._read_block(125, 125, MAP_TL3X_125, is_input_reg=True)
             if block2:
@@ -856,14 +918,9 @@ class Growatt:
         elif self.model == "MAX" and MAP_MAX:
             # Block 1: Basic Data (0-124)
             block1 = self._read_block(0, 125, MAP_MAX, is_input_reg=True)
-            if self.is_sleeping:
-                # inverter is likely in night mode/offline, return minimal data to avoid errors
-                return {
-                    "InverterStatus": 0,  # 0 = Waiting / Offline
-                    "StatusText": "Offline/Sleeping",
-                }
-            if block1:
-                data.update(block1)
+            if block1 is None:
+                return {}
+            data.update(block1)
             # Block 2: String & PID Data (125-249)
             block2 = self._read_block(125, 125, MAP_MAX_STRING, is_input_reg=True)
             if block2:
@@ -876,14 +933,9 @@ class Growatt:
         elif (self.model == "TL-XH_MIN" or self.model == "TL_X_MIN") and MAP_TLXH_MIN:
             # Block 1: Inverter Data (3000-3124) -> 125 Registers
             block1 = self._read_block(3000, 125, MAP_TLXH_MIN, is_input_reg=True)
-            if self.is_sleeping:
-                # inverter is likely in night mode/offline, return minimal data to avoid errors
-                return {
-                    "InverterStatus": 0,  # 0 = Waiting / Offline
-                    "StatusText": "Offline/Sleeping",
-                }
-            if block1:
-                data.update(block1)
+            if block1 is None:
+                return {}
+            data.update(block1)
             if self.model == "TL-XH_MIN":
                 # Block 2: Battery Data (3125-3249) -> 125 Registers
                 block2 = self._read_block(
@@ -908,14 +960,9 @@ class Growatt:
         elif self.model == "MIX" and MAP_MIX:
             # Block 1: Basic Inverter Data (0-124)
             block1 = self._read_block(0, 125, MAP_MIX, is_input_reg=True)
-            if self.is_sleeping:
-                # inverter is likely in night mode/offline, return minimal data to avoid errors
-                return {
-                    "InverterStatus": 0,  # 0 = Waiting / Offline
-                    "StatusText": "Offline/Sleeping",
-                }
-            if block1:
-                data.update(block1)
+            if block1 is None:
+                return {}
+            data.update(block1)
             # Block 2: Storage / Hybrid Data (1000-1124)
             block2 = self._read_block(1000, 125, MAP_MIX_H, is_input_reg=True)
             if block2:
@@ -924,14 +971,9 @@ class Growatt:
         elif self.model == "SPA" and MAP_SPA:
             # Block 1: Storage / Hybrid Data (1000-1124)
             block1 = self._read_block(1000, 125, MAP_SPA, is_input_reg=True)
-            if self.is_sleeping:
-                # inverter is likely in night mode/offline, return minimal data to avoid errors
-                return {
-                    "InverterStatus": 0,  # 0 = Waiting / Offline
-                    "StatusText": "Offline/Sleeping",
-                }
-            if block1:
-                data.update(block1)
+            if block1 is None:
+                return {}
+            data.update(block1)
             # Block 2: Extended Battery Info (1125-1249)
             block2 = self._read_block(1125, 125, MAP_SPA_EXT_BAT, is_input_reg=True)
             if block2:
@@ -944,14 +986,9 @@ class Growatt:
         elif self.model == "SPH" and MAP_SPH:
             # Block 1: Basic Inverter Data (0-124)
             block1 = self._read_block(0, 125, MAP_SPH, is_input_reg=True)
-            if self.is_sleeping:
-                # inverter is likely in night mode/offline, return minimal data to avoid errors
-                return {
-                    "InverterStatus": 0,  # 0 = Waiting / Offline
-                    "StatusText": "Offline/Sleeping",
-                }
-            if block1:
-                data.update(block1)
+            if block1 is None:
+                return {}
+            data.update(block1)
             # Block 2: Storage / Hybrid Data (1000-1124)
             block2 = self._read_block(1000, 125, MAP_SPH_STORAGE, is_input_reg=True)
             if block2:
@@ -964,13 +1001,9 @@ class Growatt:
         elif self.model == "EASTRON" and MAP_EASTRON:
             # Block 1: Meter Data (0-75)
             block1 = self._read_block(0, 76, MAP_EASTRON, is_input_reg=True)
-            if self.is_sleeping:
-                return {
-                    "InverterStatus": 0,  # 0 = Waiting / Offline
-                    "StatusText": "Offline/Sleeping",
-                }
-            if block1:
-                data.update(block1)
+            if block1 is None:
+                return {}
+            data.update(block1)
             if MAP_EASTRON_EXT:
                 block2 = self._read_block(342, 2, MAP_EASTRON_EXT, is_input_reg=True)
                 if block2:
@@ -978,13 +1011,9 @@ class Growatt:
         elif self.model == "CHINT" and MAP_CHINT:
             # Block 1: Meter Live Data (8192-8231)
             block1 = self._read_block(8192, 40, MAP_CHINT, is_input_reg=True)
-            if self.is_sleeping:
-                return {
-                    "InverterStatus": 0,  # 0 = Waiting / Offline
-                    "StatusText": "Offline/Sleeping",
-                }
-            if block1:
-                data.update(block1)
+            if block1 is None:
+                return {}
+            data.update(block1)
             if MAP_CHINT_ENERGY:
                 block2 = self._read_block(
                     16384, 12, MAP_CHINT_ENERGY, is_input_reg=True
@@ -995,14 +1024,9 @@ class Growatt:
         elif self.model == "MOD-XH" and MAP_MOD_TL3_XH:
             # Block 1: MOD TL3-XH Data (3000-3124)
             block1 = self._read_block(3000, 125, MAP_MOD_TL3_XH, is_input_reg=True)
-            if self.is_sleeping:
-                # inverter is likely in night mode/offline, return minimal data to avoid errors
-                return {
-                    "InverterStatus": 0,  # 0 = Waiting / Offline
-                    "StatusText": "Offline/Sleeping",
-                }
-            if block1:
-                data.update(block1)
+            if block1 is None:
+                return {}
+            data.update(block1)
             # Block 2: Battery/BDC Data (3125-3249)
             block2 = self._read_block(3125, 125, MAP_MOD_TL3_XH_BAT, is_input_reg=True)
             if block2:
@@ -1012,10 +1036,9 @@ class Growatt:
             block1 = self._read_block(
                 31000, 100, REG_INPUT_VPP_31000_MAP, is_input_reg=True
             )
-            if self.is_sleeping:
-                return {"InverterStatus": 0, "StatusText": "Offline/Sleeping"}
-            if block1:
-                data.update(block1)
+            if block1 is None:
+                return {}
+            data.update(block1)
 
             block2 = self._read_block(
                 31100, 100, REG_INPUT_VPP_31100_MAP, is_input_reg=True
@@ -1035,6 +1058,7 @@ class Growatt:
         # Apply post-processing (Text mapping, bit splitting)
         if data:
             data = self._process_logic(data)
+            self.last_data = data.copy()
         return data
 
     def get_supported_models_help(self):
