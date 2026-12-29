@@ -1,0 +1,26 @@
+changelog:
+  exclude:
+    labels:
+      - invalid
+      - duplicate
+  categories:
+    - title: "🚀 New Features"
+      labels:
+        - enhancement
+    - title: "🐛 Bug Fixes"
+      labels:
+        - bug
+    - title: "🔒 Security & Safety"
+      labels:
+        - security
+    - title: "🐳 Docker & Dependencies"
+      labels:
+        - dependencies
+        - docker
+        - github_actions
+    - title: "📚 Documentation"
+      labels:
+        - documentation
+    - title: "🧰 Other Changes"
+      labels:
+        - "*"

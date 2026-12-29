@@ -18,7 +18,7 @@ Please delete options that are not relevant.
 Please describe the tests that you ran to verify your changes. Provide instructions so we can reproduce.
 
 * **Hardware used:** (e.g., Growatt MIC 600TL-X, MOD 5000TL3-XH, Simulator)
-* **Connection:** (e.g., USB-RS485 Stick, Waveshare HAT)
+* **Connection:** (e.g., USB-RS485 Stick, Waveshare HAT, ShineWiFi-X / Modbus TCP)
 * **Environment:** (e.g., Docker on Pi Zero 2W, Python venv on Mac)
 
 **Test Configuration**:
