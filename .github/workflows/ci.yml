@@ -1,0 +1,90 @@
+name: CI Tests & Coverage
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            python-version: "3.9"
+          - os: ubuntu-latest
+            python-version: "3.11"
+          - os: ubuntu-latest
+            python-version: "3.13"
+          - os: ubuntu-latest
+            python-version: "3.15"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install package and dev dependencies
+        run: python -m pip install --upgrade pip && pip install -e ".[dev]"
+
+      - name: Syntax check
+        run: python -m py_compile src/growatt_2_mqtt/*.py src/growatt_2_mqtt/register_maps/*.py tests/*.py
+
+      - name: Run tests with coverage gate
+        run: pytest --cov=growatt_2_mqtt --cov-report=term-missing --cov-fail-under=85
+
+  lint-and-security:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install package and audit tools
+        run: python -m pip install --upgrade pip && pip install -e . ruff bandit pip-audit
+
+      - name: Static syntax and undefined-name check (ruff)
+        run: ruff check --select E9,F63,F7,F82 src tests
+
+      - name: Python security scan (bandit)
+        run: bandit -r src/growatt_2_mqtt -ll
+
+      - name: Dependency vulnerability audit (pip-audit)
+        run: pip-audit
+
+  docker-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Validate Docker image build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

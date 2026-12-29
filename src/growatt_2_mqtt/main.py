@@ -7,15 +7,16 @@ import time
 import os
 import json
 import logging
+import math
+import signal
+import stat
 import sys
 import argparse
 import threading
 from configparser import RawConfigParser
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional, Tuple
 
 import paho.mqtt.client as mqtt
-from paho.mqtt.properties import Properties
-from paho.mqtt.packettypes import PacketTypes
 from pymodbus.client import ModbusSerialClient
 
 # Import our new Inverter class
@@ -39,8 +40,9 @@ class GrowattService:
         # Internals
         self.client_modbus = None
         self.client_mqtt = None
-        self.mqtt_props = None
         self.request_delay = 0.0
+        self.allow_writes = True
+        self.stop_event = threading.Event()
         self.inverters: List[Dict[str, Any]] = []
         # threading lock for Modbus access
         self.modbus_lock = threading.Lock()
@@ -70,8 +72,21 @@ class GrowattService:
             "time", "settings_interval"
         ):
             self.settings_interval = self.settings.getint("time", "settings_interval")
+        self.allow_writes = self.settings.getboolean(
+            "mqtt", "allow_writes", fallback=True
+        )
         self.log.setLevel(logging.getLevelName(log_level_str))
         self.log.info(f"Configuration loaded from {self.config_path}")
+        if self.settings.get("mqtt", "password", fallback=None):
+            try:
+                mode = os.stat(self.config_path).st_mode
+                if bool(mode & stat.S_IROTH):
+                    self.log.warning(
+                        f"Config file '{self.config_path}' contains an MQTT password and is world-readable. "
+                        "Consider running 'chmod 600' on it."
+                    )
+            except OSError:
+                pass
 
     def _setup_modbus(self):
         """Initializes the Modbus connection (RS485 Serial or Modbus TCP)."""
@@ -139,6 +154,17 @@ class GrowattService:
         mqtt_pass = self.settings.get("mqtt", "password", fallback=None)
         if mqtt_user:
             self.client_mqtt.username_pw_set(mqtt_user, mqtt_pass)
+        mqtt_tls = self.settings.getboolean("mqtt", "tls", fallback=False)
+        if mqtt_tls:
+            ca_certs = self.settings.get("mqtt", "ca_certs", fallback=None)
+            if ca_certs == "":
+                ca_certs = None
+            self.client_mqtt.tls_set(ca_certs=ca_certs)
+            if self.settings.getboolean("mqtt", "tls_insecure", fallback=False):
+                self.log.warning(
+                    "MQTT TLS certificate verification is DISABLED (tls_insecure=true)."
+                )
+                self.client_mqtt.tls_insecure_set(True)
         self.client_mqtt.on_connect = self._on_mqtt_connect
         self.client_mqtt.on_disconnect = self._on_mqtt_disconnect
         self.client_mqtt.on_message = self.on_message
@@ -151,14 +177,7 @@ class GrowattService:
         self.discovery = HADiscoveryManager(self.client_mqtt, self.mqtt_topic)
         try:
             self.client_mqtt.connect(host, port, 60)
-            topic_control = f"{self.mqtt_topic}/control/#"
-            topic_set = f"{self.mqtt_topic}/set"
-            self.client_mqtt.subscribe([(topic_control, 0), (topic_set, 0)])
-            self.log.info(f"Subscribed to control topics: {topic_control}, {topic_set}")
             self.client_mqtt.loop_start()
-            # MQTT v5 Properties (optional, if supported by broker)
-            self.mqtt_props = Properties(PacketTypes.PUBLISH)
-            self.mqtt_props.MessageExpiryInterval = 30
         except Exception as e:
             self.log.fatal(f"Failed to connect to MQTT Broker: {e}")
             sys.exit(1)
@@ -168,6 +187,16 @@ class GrowattService:
             self.log.info("MQTT connected successfully.")
             # --- Subscribe to Home Assistant status ---
             self.client_mqtt.subscribe("homeassistant/status")
+            # --- Subscribe/re-subscribe to control topics on every connect ---
+            if self.allow_writes:
+                topic_control = f"{self.mqtt_topic}/control/#"
+                topic_set = f"{self.mqtt_topic}/set"
+                self.client_mqtt.subscribe([(topic_control, 0), (topic_set, 0)])
+                self.log.info(
+                    f"Subscribed to control topics: {topic_control}, {topic_set}"
+                )
+            else:
+                self.log.info("MQTT write commands disabled (allow_writes=false).")
             # --- Publish 'online' status to availability topic ---
             availability_topic = f"{self.mqtt_topic}/availability"
             self.client_mqtt.publish(
@@ -182,40 +211,123 @@ class GrowattService:
     def _on_mqtt_disconnect(self, client, userdata, rc):
         self.log.warning(f"MQTT disconnected (rc={rc})")
 
+    def _resolve_inverter(self, target_inverter: Optional[str]):
+        """Resolves a target inverter object for an incoming MQTT command."""
+        if not self.inverters:
+            return None
+        if target_inverter is not None:
+            if not isinstance(target_inverter, str):
+                self.log.error(f"Invalid inverter name in command: {target_inverter!r}")
+                return None
+            target_norm = target_inverter.strip().lower()
+            for item in self.inverters:
+                name = item["obj"].name
+                if (
+                    name.lower() == target_norm
+                    or name.replace(" ", "_").lower() == target_norm
+                ):
+                    return item["obj"]
+            self.log.error(f"Unknown target inverter in command: {target_inverter}")
+            return None
+        if len(self.inverters) == 1:
+            return self.inverters[0]["obj"]
+        self.log.error(
+            "Refusing ambiguous write command in multi-inverter setup without specifying inverter."
+        )
+        return None
+
+    def _get_inverter_topics(self, inv_name: str) -> Tuple[str, str]:
+        """Returns (data_topic, settings_topic), preserving single-inverter topics."""
+        if len(self.inverters) > 1:
+            safe_name = inv_name.replace(" ", "_").lower()
+            return (
+                f"{self.mqtt_topic}/{safe_name}",
+                f"{self.mqtt_topic}/{safe_name}/settings",
+            )
+        return self.mqtt_topic, f"{self.mqtt_topic}/settings"
+
     def on_message(self, client, userdata, msg):
         """
         Callback for incoming MQTT messages to control the inverter.
-        Expected topic format: <base_topic>/control/<COMMAND>
+        Expected topic format:
+          - <base_topic>/set  (JSON: {"command": "...", "value": 50, "inverter": "..."})
+          - <base_topic>/control/<COMMAND>
+          - <base_topic>/control/<INVERTER>/<COMMAND>
         :param client: MQTT client
         :param userdata: User data
         :param msg: MQTT message
         """
-        if msg.topic == "homeassistant/status":
-            status = msg.payload.decode("utf-8").lower()
-            self.discovery.set_ha_status(status)
-            return
         try:
-            payload_str = msg.payload.decode("utf-8").strip()
-            if msg.topic == f"{self.mqtt_topic}/set":
-                data = json.loads(payload_str)
-                command = data.get("command")
-                raw_val = data.get("value")
-            else:
-                # e.g. inverter/growatt/control/BatDischargePowerLimit -> BatDischargePowerLimit
-                command = msg.topic.split("/")[-1]
-                raw_val = payload_str
+            if len(msg.payload) > 4096:
+                self.log.error(
+                    f"Ignoring oversized MQTT payload on {msg.topic} ({len(msg.payload)} bytes)"
+                )
+                return
 
             try:
-                value = int(float(raw_val))
+                payload_str = msg.payload.decode("utf-8").strip()
+            except UnicodeDecodeError:
+                self.log.error(f"Ignoring non-UTF-8 MQTT payload on {msg.topic}")
+                return
+
+            if msg.topic == "homeassistant/status":
+                self.discovery.set_ha_status(payload_str.lower())
+                return
+
+            if not self.allow_writes:
+                self.log.warning(
+                    f"Ignoring write command on {msg.topic} (allow_writes=false)"
+                )
+                return
+
+            control_prefix = f"{self.mqtt_topic}/control/"
+            if msg.topic == f"{self.mqtt_topic}/set":
+                data = json.loads(payload_str)
+                if not isinstance(data, dict):
+                    self.log.error(f"Invalid JSON command payload (expected object): {payload_str}")
+                    return
+                command = data.get("command")
+                raw_val = data.get("value")
+                target_inverter = data.get("inverter")
+            elif msg.topic.startswith(control_prefix):
+                subpath = msg.topic[len(control_prefix) :]
+                parts = [p for p in subpath.split("/") if p]
+                if len(parts) == 1:
+                    target_inverter = None
+                    command = parts[0]
+                elif len(parts) == 2:
+                    target_inverter, command = parts[0], parts[1]
+                else:
+                    self.log.error(f"Invalid control topic format: {msg.topic}")
+                    return
+                raw_val = payload_str
+            else:
+                self.log.debug(f"Ignoring unexpected MQTT topic: {msg.topic}")
+                return
+
+            if not isinstance(command, str) or not command.strip():
+                self.log.error(f"Invalid command name in payload: {command!r}")
+                return
+            command = command.strip()
+
+            if raw_val is None or isinstance(raw_val, bool):
+                self.log.error(f"Illegal payload for {command}: {payload_str}")
+                return
+
+            try:
+                float_val = float(raw_val)
+                if not math.isfinite(float_val) or not float_val.is_integer():
+                    raise ValueError("Value must be a finite integer")
+                value = int(float_val)
             except (TypeError, ValueError):
                 self.log.error(f"Illegal payload for {command}: {payload_str}")
                 return
 
             self.log.info(f"MQTT received: {command} -> {value}")
 
-            # 2. Send command to inverter
-            if self.inverters:
-                inv_obj = self.inverters[0]["obj"]
+            # 2. Send command to target inverter
+            inv_obj = self._resolve_inverter(target_inverter)
+            if inv_obj is not None:
                 success = inv_obj.write_command(command, value, self.modbus_lock)
                 if not success:
                     self.log.warning(f"CMD {command} could not be executed.")
@@ -252,7 +364,7 @@ class GrowattService:
                 {
                     "obj": inverter_obj,
                     "measurement": measurement,
-                    "error_sleep": 0,
+                    "error_until": 0.0,
                     "cycles_since_settings": 999,  # Force immediate read on start
                     "was_sleeping": False,
                     "connectivity_state": None,
@@ -287,16 +399,16 @@ class GrowattService:
         discovery = self.settings.getboolean("mqtt", "discovery", fallback=True)
 
         self.log.info("Starting main loop...")
-        while True:
+        while not self.stop_event.is_set():
             any_inverter_online = False
             start_time = time.time()
             with self.modbus_lock:
                 for item in self.inverters:
                     inv: Growatt = item["obj"]
+                    data_topic, settings_topic = self._get_inverter_topics(inv.name)
 
-                    # Check error backoff
-                    if item["error_sleep"] > 0:
-                        item["error_sleep"] -= interval
+                    # Check monotonic error backoff
+                    if time.monotonic() < item["error_until"]:
                         continue
 
                     try:
@@ -321,7 +433,7 @@ class GrowattService:
                                             "measurement": item["measurement"],
                                             "fields": sleep_data,
                                         }
-                                        self._publish(self.mqtt_topic, sleep_payload)
+                                        self._publish(data_topic, sleep_payload)
                                         self.log.info(
                                             f"{inv.name}: Entered night/sleep mode; zeroed live values."
                                         )
@@ -335,7 +447,11 @@ class GrowattService:
                                 inv.name, inv.model
                             )
                             self.discovery.publish_discovery(
-                                inv.name, inv.model, data.keys(), is_settings=False
+                                inv.name,
+                                inv.model,
+                                data.keys(),
+                                is_settings=False,
+                                state_topic=data_topic,
                             )
                         self._publish_connectivity(item, True)
 
@@ -354,14 +470,17 @@ class GrowattService:
                                         inv.model,
                                         settings.keys(),
                                         is_settings=True,
-                                        writable_keys=inv.get_writable_commands(),
+                                        writable_keys=(
+                                            inv.get_writable_commands()
+                                            if self.allow_writes
+                                            else set()
+                                        ),
+                                        state_topic=settings_topic,
                                     )
                                     self.log.debug(
                                         f"Published discovery for {inv.name}"
                                     )
-                                self._publish(
-                                    f"{self.mqtt_topic}/settings", settings, retain=True
-                                )
+                                self._publish(settings_topic, settings, retain=True)
                                 self.log.debug(f"Published settings for {inv.name}")
                             item["cycles_since_settings"] = 0
 
@@ -377,14 +496,14 @@ class GrowattService:
                         )
                         self.log.debug(f"Payload: {data}")
 
-                        self._publish(self.mqtt_topic, payload)
+                        self._publish(data_topic, payload)
 
                     except Exception as e:
                         self.log.error(f"Error processing inverter {inv.name}: {e}")
                         # Send Error Payload
                         error_payload = {"name": inv.name, "error": str(e)}
                         self._publish(self.mqtt_error_topic, error_payload)
-                        item["error_sleep"] = error_interval
+                        item["error_until"] = time.monotonic() + error_interval
 
             # Sleep Logic
             sleep_time = interval if any_inverter_online else offline_interval
@@ -393,15 +512,38 @@ class GrowattService:
             elapsed = time.time() - start_time
             actual_sleep = max(0.1, sleep_time - elapsed)
 
-            time.sleep(actual_sleep)
+            self.stop_event.wait(actual_sleep)
+
+    def shutdown(self):
+        """Gracefully stops MQTT and Modbus connections and marks availability offline."""
+        self.stop_event.set()
+        if self.client_mqtt:
+            try:
+                availability_topic = f"{self.mqtt_topic}/availability"
+                self.client_mqtt.publish(
+                    availability_topic, payload="offline", qos=0, retain=True
+                )
+            except Exception as e:
+                self.log.error(f"Failed to publish offline availability: {e}")
+            try:
+                self.client_mqtt.loop_stop()
+            except Exception:
+                pass
+            try:
+                self.client_mqtt.disconnect()
+            except Exception:
+                pass
+        if self.client_modbus:
+            try:
+                self.client_modbus.close()
+            except Exception:
+                pass
 
     def _publish(self, topic: str, payload: dict, retain: bool = False):
         """Helper method to safely publish JSON."""
         try:
             json_str = json.dumps(payload, default=str)
-            self.client_mqtt.publish(
-                topic, json_str, qos=0, retain=retain, properties=self.mqtt_props
-            )
+            self.client_mqtt.publish(topic, json_str, qos=0, retain=retain)
         except Exception as e:
             self.log.error(f"Failed to publish MQTT message: {e}")
 
@@ -423,11 +565,19 @@ def main():
 
     service = GrowattService(config_path=args.config)
 
+    def _handle_signal(signum, frame):
+        service.log.info(f"Received signal {signum}, shutting down...")
+        service.stop_event.set()
+
+    signal.signal(signal.SIGINT, _handle_signal)
+    signal.signal(signal.SIGTERM, _handle_signal)
+
     try:
         service.run()
     except KeyboardInterrupt:
         print("\nStopping service (KeyboardInterrupt)...")
-        sys.exit(0)
+    finally:
+        service.shutdown()
 
 
 if __name__ == "__main__":

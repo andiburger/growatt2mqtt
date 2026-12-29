@@ -83,3 +83,15 @@ REG_HOLDING_VPP_WRITE_MAP = {
     "ExportLimitationEnable": 30200,
     "ExportLimitationPowerRate": 30201,
 }
+
+# Safety bounds per writable command: (min_value, max_value, is_signed)
+REG_HOLDING_VPP_WRITE_LIMITS = {
+    "ControlAuthority": (0, 1, False),
+    "OnOffCommand": (0, 1, False),
+    "RemotePowerControlEnable": (0, 1, False),
+    "RemotePowerControlChargingTime": (0, 1440, False),
+    "RemoteChargeDischargePower": (-100, 100, True),
+    "ACChargingEnable": (0, 1, False),
+    "ExportLimitationEnable": (0, 1, False),
+    "ExportLimitationPowerRate": (-100, 100, True),
+}

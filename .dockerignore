@@ -29,3 +29,10 @@ build
 dist
 *.egg-info
 *.whl
+
+# docs, tests & coverage artefacts
+docs/
+tests/
+.coverage
+htmlcov/
+.pytest_cache/

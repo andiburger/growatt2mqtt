@@ -9,5 +9,8 @@ services:
       - ./growatt.cfg:/config/growatt.cfg:ro
     # Uncomment 'devices' below only when using RS485 USB (type = serial).
     # Not needed for ShineWiFi-X / Modbus TCP (type = tcp).
+    # You may also need 'group_add: ["dialout"]' for non-root serial port access.
     # devices:
     #   - /dev/ttyUSB0:/dev/ttyUSB0
+    # group_add:
+    #   - dialout

@@ -43,9 +43,49 @@ class HADiscoveryManager:
         """
         key_upper = key.upper()
         
-        # 1. Text/Status Sensors (No unit, no measurement class)
-        if any(x in key_upper for x in ["STATUS", "MODE", "FAULT", "CODE", "TEXT", "DERATING", "WARNING"]):
+        # 1. Text/Status/Metadata Sensors (No unit, no measurement class)
+        if any(
+            x in key_upper
+            for x in [
+                "STATUS",
+                "MODE",
+                "FAULT",
+                "CODE",
+                "TEXT",
+                "DERATING",
+                "WARNING",
+                "PRIORITY",
+                "UNMATCH",
+                "PROTECT",
+            ]
+        ):
             return None, None, None
+
+        # Non-electrical counters / ratios / flags that would match V/I/P prefixes
+        if key_upper in ("IPF", "ISO") or any(
+            x in key_upper for x in ["CYCLE", "COUNT", "PACK", "TYPE"]
+        ):
+            return None, None, "measurement"
+
+        # EPS (off-grid/backup) sensors start with 'E' but are not energy counters
+        if key_upper.startswith("EPS_"):
+            if "FAC" in key_upper or "FREQ" in key_upper:
+                return "Hz", "frequency", "measurement"
+            if "VAC" in key_upper or "VOLT" in key_upper:
+                return "V", "voltage", "measurement"
+            if "IAC" in key_upper or "CURR" in key_upper:
+                return "A", "current", "measurement"
+            if "PAC" in key_upper or "POWER" in key_upper:
+                return "W", "power", "measurement"
+            if "PERCENT" in key_upper:
+                return "%", None, "measurement"
+            return None, None, "measurement"
+
+        # PID voltage/current diagnostics start with 'P' but are not power
+        if key_upper.startswith("PID_V"):
+            return "V", "voltage", "measurement"
+        if key_upper.startswith("PID_I"):
+            return "A", "current", "measurement"
             
         # 2. Numeric Sensors
         if "TEMP" in key_upper or "TINV" in key_upper:
@@ -149,9 +189,9 @@ class HADiscoveryManager:
         ) or key_upper.endswith(("STARTH", "STARTM", "ENDH", "ENDM")):
             return None, None
 
-        if any(
+        if ("RATE" in key_upper and "RATED" not in key_upper) or any(
             x in key_upper
-            for x in ["RATE", "LIMIT", "SOC", "FAILSAFE", "DERATING", "FIXQ"]
+            for x in ["LIMIT", "SOC", "FAILSAFE", "DERATING", "FIXQ"]
         ):
             return "%", None
         if "VOLT" in key_upper or key_upper.startswith("VPV"):
@@ -170,7 +210,13 @@ class HADiscoveryManager:
         return None, None
 
     def publish_discovery(
-        self, inverter_name, model, sensor_keys, is_settings=False, writable_keys=None
+        self,
+        inverter_name,
+        model,
+        sensor_keys,
+        is_settings=False,
+        writable_keys=None,
+        state_topic=None,
     ):
         """
         Publishes HA Auto-Discovery config.
@@ -181,6 +227,7 @@ class HADiscoveryManager:
         :param sensor_keys: List of sensor keys to publish
         :param is_settings: True for holding registers (/settings), False for live input registers
         :param writable_keys: Optional collection of holding register names that support MQTT writes
+        :param state_topic: Optional override for state_topic (used in multi-inverter setups)
         """
         # If set to offline, we just silently return (no logging)
         if self.ha_status != "online":
@@ -215,7 +262,7 @@ class HADiscoveryManager:
             # CASE 1: HOLDING REGISTERS (SETTINGS)
             # ==========================================
             if is_settings:
-                state_topic = f"{self.base_topic}/settings"
+                effective_state_topic = state_topic or f"{self.base_topic}/settings"
                 is_writable = key in writable_set
 
                 # A: Writable switch (e.g., "ACChargeEnable", "OnOff", "ControlAuthority")
@@ -236,10 +283,10 @@ class HADiscoveryManager:
                     payload = {
                         "name": f"{inverter_name} {key}",
                         "unique_id": f"growatt_{safe_name}_{object_id}",
-                        "state_topic": state_topic,
+                        "state_topic": effective_state_topic,
                         "value_template": val_template,
                         "command_topic": f"{self.base_topic}/set",
-                        "command_template": f'{{"command": "{key}", "value": {{% if value == "ON" %}}1{{% else %}}0{{% endif %}} }}',
+                        "command_template": f'{{"inverter": "{inverter_name}", "command": "{key}", "value": {{% if value == "ON" %}}1{{% else %}}0{{% endif %}} }}',
                         "device": device_info,
                     }
 
@@ -251,10 +298,10 @@ class HADiscoveryManager:
                     payload = {
                         "name": f"{inverter_name} {key}",
                         "unique_id": f"growatt_{safe_name}_{object_id}",
-                        "state_topic": state_topic,
+                        "state_topic": effective_state_topic,
                         "value_template": val_template,
                         "command_topic": f"{self.base_topic}/set",
-                        "command_template": f'{{"command": "{key}", "value": {{{{ value }}}} }}',
+                        "command_template": f'{{"inverter": "{inverter_name}", "command": "{key}", "value": {{{{ value }}}} }}',
                         "device": device_info,
                     }
 
@@ -308,7 +355,7 @@ class HADiscoveryManager:
                     payload = {
                         "name": f"{inverter_name} {key}",
                         "unique_id": f"growatt_{safe_name}_{object_id}",
-                        "state_topic": state_topic,
+                        "state_topic": effective_state_topic,
                         "value_template": f"{{{{ value_json.{key} }}}}",
                         "entity_category": "diagnostic",
                         "device": device_info,
@@ -323,7 +370,7 @@ class HADiscoveryManager:
             # ==========================================
             else:
                 component = "sensor"
-                state_topic = self.base_topic
+                effective_state_topic = state_topic or self.base_topic
                 val_template = f"{{{{ value_json.fields.{key} }}}}"
 
                 # Guess units and HA classes based on the sensor name
@@ -332,7 +379,7 @@ class HADiscoveryManager:
                 payload = {
                     "name": f"{inverter_name} {key}",
                     "unique_id": f"growatt_{safe_name}_{object_id}",
-                    "state_topic": state_topic,
+                    "state_topic": effective_state_topic,
                     "value_template": val_template,
                     "device": device_info,
                 }

@@ -12,8 +12,8 @@ body:
     id: version
     attributes:
       label: Software Version
-      description: Which version are you using? (e.g. v1.1.0 or Docker latest)
-      placeholder: v1.1.0
+      description: Which version are you using? (e.g. v1.3.1 or Docker latest)
+      placeholder: v1.3.1
     validations:
       required: true
 
@@ -32,8 +32,8 @@ body:
     id: hardware
     attributes:
       label: Inverter Model & Hardware
-      description: e.g. Growatt MIC 600TL-X with USB-RS485 Stick on Pi Zero 2W
-      placeholder: MIC 600TL-X
+      description: e.g. Growatt MIC 600TL-X with USB-RS485 Stick or MOD 5000TL3-XH via ShineWiFi-X / Modbus TCP
+      placeholder: MOD 5000TL3-XH (ShineWiFi-X / Modbus TCP)
     validations:
       required: true
 
@@ -50,7 +50,7 @@ body:
     id: logs
     attributes:
       label: Log Output
-      description: Please copy and paste relevant logs. IMPORTANT: Remove passwords!
+      description: "Please copy and paste relevant logs. IMPORTANT: Remove passwords!"
       render: shell
       placeholder: |
         [2026-02-07 14:00:01] INFO - Connecting to Inverter...

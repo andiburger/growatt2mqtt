@@ -124,3 +124,11 @@ REG_HOLDING_MOD_TL3_XH_WRITE_MAP = {
     "ACChargeEnable":             3049,  # AC Ladung (0=Aus, 1=Ein)
     "OnOff":                      0      # Inverter An/Aus
 }
+
+# Safety bounds per writable command: (min_value, max_value, is_signed)
+REG_HOLDING_MOD_TL3_XH_WRITE_LIMITS = {
+    "BatDischargePowerLimit": (0, 100, False),
+    "BatChargePowerLimit": (0, 100, False),
+    "ACChargeEnable": (0, 1, False),
+    "OnOff": (0, 1, False),
+}
