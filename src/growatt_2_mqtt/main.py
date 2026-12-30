@@ -27,6 +27,7 @@ from .discovery import HADiscoveryManager
 
 # --- Constants ---
 DEFAULT_CONFIG_PATH = "growatt2mqtt.cfg"
+CONNECTIVITY_REFRESH_INTERVAL = 300.0  # Re-publish retained connectivity every 5 min
 
 
 class GrowattService:
@@ -234,11 +235,12 @@ class GrowattService:
             # --- Publish 'online' status to availability topic ---
             availability_topic = f"{self.mqtt_topic}/availability"
             self.client_mqtt.publish(
-                availability_topic, payload="online", qos=0, retain=True
+                availability_topic, payload="online", qos=1, retain=True
             )
             # Re-publish per-inverter connectivity state after reconnect
             for item in self.inverters:
                 item["connectivity_state"] = None
+                item["last_connectivity_pub"] = 0.0
         else:
             self.log.error(f"MQTT connection failed with code {reason_code}")
 
@@ -312,6 +314,19 @@ class GrowattService:
                 if status == "online":
                     for item in self.inverters:
                         item["cycles_since_settings"] = self.settings_interval
+                        item["connectivity_state"] = None
+                        item["last_connectivity_pub"] = 0.0
+                    try:
+                        self.client_mqtt.publish(
+                            f"{self.mqtt_topic}/availability",
+                            payload="online",
+                            qos=1,
+                            retain=True,
+                        )
+                    except Exception as e:
+                        self.log.error(
+                            f"Failed to republish availability on HA online: {e}"
+                        )
                 return
 
             if not self.allow_writes:
@@ -415,20 +430,38 @@ class GrowattService:
                     "cycles_since_settings": 999,  # Force immediate read on start
                     "was_sleeping": False,
                     "connectivity_state": None,
+                    "last_connectivity_pub": 0.0,
                 }
             )
 
     def _publish_connectivity(self, item: Dict[str, Any], is_online: bool):
-        """Publishes retained per-inverter Modbus connectivity state (ON/OFF) on change."""
+        """Publishes retained per-inverter Modbus connectivity state (ON/OFF) on change or periodic refresh."""
         inv: Growatt = item["obj"]
         safe_name = inv.name.replace(" ", "_").lower()
         state = "ON" if is_online else "OFF"
-        if item["connectivity_state"] != state:
+        now = time.monotonic()
+        state_changed = item["connectivity_state"] != state
+        refresh_due = (
+            now - item.get("last_connectivity_pub", 0.0)
+        ) >= CONNECTIVITY_REFRESH_INTERVAL
+        if state_changed or refresh_due:
             topic = f"{self.mqtt_topic}/{safe_name}/connectivity"
             try:
-                self.client_mqtt.publish(topic, payload=state, qos=0, retain=True)
+                info = self.client_mqtt.publish(
+                    topic, payload=state, qos=1, retain=True
+                )
+                rc = getattr(info, "rc", 0)
+                if rc != 0:
+                    self.log.warning(
+                        f"Failed to publish connectivity for {inv.name} (rc={rc}); will retry."
+                    )
+                    return
                 item["connectivity_state"] = state
-                self.log.info(f"Published connectivity for {inv.name}: {state}")
+                item["last_connectivity_pub"] = now
+                if state_changed:
+                    self.log.info(f"Published connectivity for {inv.name}: {state}")
+                else:
+                    self.log.debug(f"Refreshed connectivity for {inv.name}: {state}")
             except Exception as e:
                 self.log.error(
                     f"Failed to publish connectivity for {inv.name}: {e}"

@@ -192,9 +192,10 @@ class TestGrowattService(unittest.TestCase):
             svc.client_mqtt.subscriptions,
         )
         self.assertEqual(svc.inverters[0]["connectivity_state"], None)
+        self.assertEqual(svc.inverters[0]["last_connectivity_pub"], 0.0)
         self.assertEqual(
             svc.client_mqtt.published[-1],
-            ("house/solar/availability", "online", 0, True),
+            ("house/solar/availability", "online", 1, True),
         )
 
         # allow_writes = False skips control subscriptions
@@ -241,13 +242,22 @@ class TestGrowattService(unittest.TestCase):
     def test_on_message_valid_and_security_rejections(self):
         svc, inv1, _ = self._setup_message_service()
 
-        # HA status offline -> online forces immediate settings/discovery refresh
+        # HA status offline -> online forces immediate settings/discovery & connectivity refresh
+        svc.inverters[0]["connectivity_state"] = "ON"
+        svc.inverters[0]["last_connectivity_pub"] = 12345.0
         svc.on_message(None, None, FakeMQTTMessage("homeassistant/status", b"offline"))
         self.assertEqual(svc.discovery.ha_status, "offline")
         svc.inverters[0]["cycles_since_settings"] = 0
+        svc.client_mqtt.published.clear()
         svc.on_message(None, None, FakeMQTTMessage("homeassistant/status", b"online"))
         self.assertEqual(svc.discovery.ha_status, "online")
         self.assertEqual(svc.inverters[0]["cycles_since_settings"], svc.settings_interval)
+        self.assertIsNone(svc.inverters[0]["connectivity_state"])
+        self.assertEqual(svc.inverters[0]["last_connectivity_pub"], 0.0)
+        self.assertEqual(
+            svc.client_mqtt.published[-1],
+            ("house/solar/availability", "online", 1, True),
+        )
 
         # Valid JSON /set triggers immediate settings readback on next poll cycle
         svc.inverters[0]["cycles_since_settings"] = 0
@@ -368,6 +378,47 @@ protocol_version = TL3X
         self.assertEqual(svc.inverters[1]["obj"].unit, 2)
         self.assertEqual(svc.inverters[1]["obj"].write_cooldown, 12.0)
         self.assertEqual(svc.inverters[0]["error_until"], 0.0)
+
+    def test_publish_connectivity_qos_retry_and_refresh(self):
+        from growatt_2_mqtt.main import CONNECTIVITY_REFRESH_INTERVAL
+
+        svc = self._make_service()
+        svc.mqtt_topic = "house/solar"
+        svc.client_mqtt = FakeMQTTClient()
+        inv = MagicMock()
+        inv.name = "MIC600TLX"
+        item = {
+            "obj": inv,
+            "connectivity_state": None,
+            "last_connectivity_pub": 0.0,
+        }
+
+        # Non-zero rc must NOT cache state so next poll retries
+        svc.client_mqtt.publish = MagicMock(return_value=types.SimpleNamespace(rc=4))
+        svc._publish_connectivity(item, True)
+        self.assertIsNone(item["connectivity_state"])
+        self.assertEqual(item["last_connectivity_pub"], 0.0)
+
+        # Successful publish uses qos=1, retain=True and caches state
+        svc.client_mqtt.publish = MagicMock(return_value=types.SimpleNamespace(rc=0))
+        svc._publish_connectivity(item, True)
+        self.assertEqual(item["connectivity_state"], "ON")
+        self.assertGreater(item["last_connectivity_pub"], 0.0)
+        svc.client_mqtt.publish.assert_called_with(
+            "house/solar/mic600tlx/connectivity", payload="ON", qos=1, retain=True
+        )
+
+        # Immediate duplicate call is skipped
+        svc.client_mqtt.publish.reset_mock()
+        svc._publish_connectivity(item, True)
+        svc.client_mqtt.publish.assert_not_called()
+
+        # Once refresh interval elapses, retained state is re-published
+        item["last_connectivity_pub"] -= CONNECTIVITY_REFRESH_INTERVAL + 1.0
+        svc._publish_connectivity(item, True)
+        svc.client_mqtt.publish.assert_called_once_with(
+            "house/solar/mic600tlx/connectivity", payload="ON", qos=1, retain=True
+        )
 
     def test_run_loop_online_sleep_error_and_shutdown(self):
         svc = self._make_service()
